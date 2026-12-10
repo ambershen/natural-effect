@@ -2,7 +2,7 @@
 
 A growing collection of skills for creating interactive natural materials and motion.
 
-These skills capture material behavior, implementation patterns, sound mappings, and lessons from iteration. They guide a coding agent's decisions; they are not a rendering library or a physically validated simulation package.
+These skills capture material behavior, implementation patterns, sound mappings, and lessons from iteration. They guide a coding agent's decisions, and the fog and ice skills also bundle small starter modules to build from. They are not a full rendering library or a physically validated simulation package.
 
 The collection grew out of [Natural Effects](https://naturaleffects.vercel.app/) (first titled States of Water): an exploration of familiar natural interactions as expressive surfaces. It now includes water, ice, condensation, sand, and snow.
 
@@ -25,8 +25,8 @@ Stills from the Natural Effects app. The project began with a real fogged car wi
 | Skill | Focus |
 | --- | --- |
 | [simulate-natural-water](skills/simulate-natural-water/SKILL.md) | Ripples, directional wakes, stirring, inertia, reflection, and refraction. |
-| [simulate-natural-ice](skills/simulate-natural-ice/SKILL.md) | Faint friction writing, irregular growing fractures, and restrained material sound. |
-| [simulate-natural-fog](skills/simulate-natural-fog/SKILL.md) | Fogged glass, narrow writing, broad wiping, and gradual recovery. |
+| [simulate-natural-ice](skills/simulate-natural-ice/SKILL.md) | Faint friction writing, irregular growing fractures, restrained material sound, and frost and thickness controls. Includes [starter code](skills/simulate-natural-ice/assets/ice-surface.js). |
+| [simulate-natural-fog](skills/simulate-natural-fog/SKILL.md) | Fogged glass, narrow writing, broad wiping, gradual recovery, and mist and glow controls. Includes [starter code](skills/simulate-natural-fog/assets/fog-surface.js). |
 | [simulate-natural-sand](skills/simulate-natural-sand/SKILL.md) | Granular furrows, displaced rims, settling, and movement-driven sound. |
 | [simulate-natural-snow](skills/simulate-natural-snow/SKILL.md) | Dense powder texture, six-arm snowfall, dwell compression, settling, and fresh coverage. |
 | [natural-motion-interaction](skills/natural-motion-interaction/SKILL.md) | Touch and camera input, contact lifecycles, gesture mapping, smoothing, and coordinate alignment. |
@@ -71,13 +71,14 @@ Each skill includes:
 
 - `SKILL.md`: scope, material principles, workflow, and meaningful verification.
 - `references/`: implementation notes, tuning examples, rejected approaches, and known limits.
+- `assets/` (some skills): reusable files, such as the fog and ice starter modules and snowflake SVGs.
 - `agents/openai.yaml`: English discovery metadata and an example invocation.
 
 All skill content is written in English. Numeric values describe particular studies rather than universal physical constants. Project-specific preferences are identified as such.
 
 ## Scope and source material
 
-This repository contains skill instructions, reference notes, and original reusable snowflake SVG assets. The original application code, tracking models, and audio assets are maintained separately in the [Natural Effects application](https://github.com/ambershen/dirty-window). Source maps identify project-relative paths; the skills remain usable when that implementation is unavailable.
+This repository contains skill instructions, reference notes, original snowflake SVG assets, and starter modules for fogged glass and ice. The full application code, tracking models, and audio assets are maintained separately in a private repository. Source maps identify project-relative paths; the skills remain usable when that implementation is unavailable.
 
 Reference notes distinguish accepted behavior from experiments. Breath detection remains experimental, and source or build checks alone do not establish natural sound, reliable gesture recognition, or physical accuracy.
 
@@ -85,7 +86,7 @@ Future skills can extend the collection to other materials and phenomena as work
 
 ## Continuing the studies
 
-Use the [iteration workflow](docs/iteration-workflow.md) to capture references, compare gestures, and promote reviewed lessons into skills. Keep accepted prototypes and open experiments separate. These documents describe reusable decisions; executable modules remain in the source application.
+Use the [iteration workflow](docs/iteration-workflow.md) to capture references, compare gestures, and promote reviewed lessons into skills. Keep accepted prototypes and open experiments separate. These documents describe reusable decisions; only small, tested starter modules are bundled; the full application stays separate.
 
 ## License
 

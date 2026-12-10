@@ -1,11 +1,50 @@
 ---
 name: simulate-natural-fog
-description: Create or refine interactive fogged glass and condensation surfaces with writing, broad wiping, gradual recovery, and live camera or image backgrounds. Use for temporary canvas experiences rather than atmospheric fog volumes.
+description: Create or refine interactive fogged glass and condensation, such as a foggy window, steamy mirror, or misted shower door you can write on with a finger, wipe with a palm, and watch fog over again, over an image or live camera. Includes a tested canvas module. Not for atmospheric fog or 3D fog volumes.
 ---
 
 # Simulate Natural Fog
 
 Build a translucent surface that can be locally cleared. Separate the background view, fog veil, clearing mask, and recovery state. Treat fogged glass as a temporary canvas: the background remains present, and touch changes how clearly it can be seen.
+
+## Start here
+
+For a web page, start from [assets/fog-surface.js](assets/fog-surface.js), a dependency-free ES module with the veil, clearing mask, writing, wiping, and recovery already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it.
+
+```js
+import { createFogSurface, attachPointer } from './fog-surface.js';
+
+const fog = createFogSurface(canvas);        // CSS sets the canvas size
+fog.setView(image);                          // a loaded image, a playing video, or a canvas
+attachPointer(fog, canvas, e => ({ action: e.shiftKey ? 'wipe' : 'write' }));
+```
+
+Touch screens have no Shift key, so offer a button or another way to wipe.
+
+1. Choose what is behind the glass. The reveal carries the piece, so give it light and detail worth uncovering. If it is an animated canvas, call `refreshView()` after each redraw.
+2. Connect input through `begin`, `move`, and `end`. Positions are CSS pixels relative to the canvas.
+3. For a mirror, call `setView(video, { mirror: true })` and convert unmirrored 0–1 hand landmarks with `toSurface(x, y)`, which applies the same crop and flip.
+4. Set the look with `mist` and `glow` (below), then tune `brush`, `hold`, and `fade`. `set()` changes any of them live and keeps the drawing. Other controls belong to the piece, not the module.
+5. Check a whole word or heart from first touch to final disappearance.
+
+In another renderer or an existing project, keep its structure and port the same parts. The module covers no sound, hand tracking, breath, or droplets.
+
+## Mist and glow
+
+Fogged glass has no single correct look. Two independent controls cover the range, and both run from 0 to 1:
+
+- **`mist`** is how much condensation is on the glass. It moves blur, veil, and bead grain together. At 0 the glass is clean; at 1 the view is almost gone.
+- **`glow`** is how strongly light behind the glass bleeds through. It lifts lamps, signs, and windows more than dark walls.
+
+| Look | `mist` | `glow` | `tint` | Reads as |
+| --- | --- | --- | --- | --- |
+| `FOG_LOOKS.daylight` | 0.5 | 0 | default grey | The original study: an even, quiet veil |
+| `FOG_LOOKS.cityGlow` | 0.25 | 0.6 | dark slate | A thin film with bright, saturated lights |
+| `FOG_LOOKS.heavyMist` | 0.85 | 0.35 | slate | Thick, grainy condensation with faint lights |
+
+Choose from the words in the request: "dreamy", "neon", or "bokeh" lean toward glow; "steamy", "shower", or "thick" lean toward mist. Start from the nearest look and adjust it. If the person may want to explore, expose both as sliders and offer the looks as shortcuts, rather than building separate modes. `tint` is the colour of the fog itself: match it to the light in the room, dark at night and pale by day.
+
+In another renderer, keep the two independent: pick out the lights before blurring them, and add them after the veil. Raising brightness by thinning the veil makes the glass look cleaner, not brighter.
 
 ## Material and interaction
 
@@ -18,7 +57,7 @@ Build a translucent surface that can be locally cleared. Separate the background
 
 Use a blurred version of the actual background beneath a subtle cloudy veil. For a live mirror, update both the clear and blurred views and use the same cover crop and mirror transform for hand coordinates. Avoid baked highlights that remain when fog density approaches zero. Scale fog texture with fog opacity; at zero density, the background should remain clean.
 
-Treat controls as perceptual mappings unless an actual thermodynamic model exists. Do not present a temperature or density control as a dew-point calculation.
+Treat controls as perceptual mappings unless an actual thermodynamic model exists. Do not present mist, temperature, or density as a dew-point calculation.
 
 Droplets are optional, not a requirement for condensation. If requested, model accumulation, gravity-driven movement, merging, and trails, and judge local clearing and recovery around moving moisture; do not add fixed glossy beads as a shortcut or translate the whole drawing downward. Recovery timing can remain internal without exposing Hold or Fade controls.
 
@@ -30,7 +69,7 @@ Silence is a valid default. If sound is requested, audition real rubbing recordi
 
 ## Verification
 
-Sweep density and temperature through their full ranges, including near-zero density and maximum temperature. Check for fixed light spots, residual particles, halos, and droplets appearing unexpectedly. Test narrow writing, broad wiping, release, recovery, reset, resize, and camera crop alignment. Check repeated mode switches and interruption for connecting lines. Cache brush textures and bound stroke history or compact it for long sessions.
+Sweep mist and glow through their full ranges, including both at 0, both at 1, and full glow at zero mist, which should be clean glass. Check for fixed light spots, residual particles, blurred lights that do not line up with the sharp ones, and droplets appearing unexpectedly. Test narrow writing, broad wiping, release, recovery, reset, resize, and camera crop alignment. Check repeated mode switches and interruption for connecting lines. Cache brush textures and bound stroke history or compact it for long sessions.
 
 Judge recovery on a complete word or heart through its entire life, not only one short stroke: release time, first visible recovery, and final disappearance, with local contrast against the actual background.
 
@@ -39,11 +78,11 @@ Judge recovery on a complete word or heart through its entire life, not only one
 These are the accepted choices of the original study, not general rules:
 
 - No droplets at any temperature. A gravity-trail droplet version is an open experiment, kept separate from this default.
-- Two controls: Dirty Level sets veil opacity; a warmer Temperature makes the veil lighter with less blur. Both are artistic mappings.
+- Two controls: Dirty Level sets veil opacity; a warmer Temperature makes the veil lighter with less blur. Both are artistic mappings. The bundled module replaces them with `mist` and `glow`; `FOG_LOOKS.daylight` matches the study's defaults.
 - Pinch to write, open palm to wipe, release to stop, when driven by a camera.
 
 ## Related skills and references
 
 `natural-motion-interaction` can guide camera adapters when available, but is not required. `temporary-canvas` combines this surface with sand and snow.
 
-For the accepted implementation, parameters, and unfinished experiments, read [references/fog-study.md](references/fog-study.md).
+For parameters, the reasons behind them, and unfinished experiments, read [references/fog-study.md](references/fog-study.md).

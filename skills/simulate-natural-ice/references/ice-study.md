@@ -1,10 +1,25 @@
 # Ice study implementation reference
 
-Captured from the user-accepted direction in the dirty-window project, October 9, 2026. The user accepted the overall direction after friction writing was added. This records a reusable approach, not a claim of photorealism or confirmed audio quality on every device.
+Captured from the accepted direction in the Natural Effects source project (`ambershen/dirty-window`, private), October 9, 2026. The overall direction was accepted after friction writing was added. This records a reusable approach, not a claim of photorealism or confirmed audio quality on every device.
+
+## Bundled starter
+
+`assets/ice-surface.js` is extracted from the application's ice mode as of December 9, 2026. `frost: 0.5, thickness: 0.5` reproduces the study's texture, plate geometry, rubbing effort, load rate, and sound mix, and was compared side by side with the original page. It differs where noted:
+
+- `frost` and `thickness` are new. Only the middle values come from the accepted study; clear ice, rime, and the looks built from them are new tuning.
+- Refrosting works, and its half-life is 30 seconds. The application fades an 8-bit mask by about 0.1% per frame, which rounds to nothing: in a test, marks did not fade at all in 30 seconds at 60 or 120 fps. The accepted feel therefore had permanent marks, and the 9.2-second half-life below was never visible. Thirty seconds is a compromise that has not been reviewed.
+- Holding means staying within 3 px for 300 ms. The application compares event speed with 8 px/s, so a 1 px wobble counts as movement.
+- Pressing elsewhere without lifting keeps the earlier crack. The application replaced it.
+- Cracks are filled ribbons with tapered tips, crack paths vary more in length, and side branches start later at varied points.
+- Finished cracks move into one bitmap instead of a list of 24, and the still surface is redrawn only while something moves.
+- Clouds are summed in floating point, which removes a faint woven pattern caused by the browser dithering many gradients.
+- A small height change, such as a phone's address bar collapsing, keeps the cracks but clears rubbed marks. Rotating or a large resize lays a fresh sheet.
+
+Automated checks in desktop Chrome covered writing speed and repeats, slow writing without cracking, refrosting at 30, 60, and 120 fps, steady and shaky holds, damage after release, two presses in one contact, two-finger squeezing, both controls, emulated touch, and sound with the study's recordings: take spacing, two cracks per press, mute, and retry after a failed download. Nobody has listened to the result. Safari, physical phones, pens, and camera input have not been tested.
 
 ## Source map
 
-Source project: [Natural Effects application](https://github.com/ambershen/dirty-window). Paths below are relative to that project, whose application code is not bundled with this skill. Inspect the available implementation before copying parameters.
+Paths below are relative to the source project, whose application code is not bundled with this skill. Inspect the available implementation before copying parameters.
 
 - `src/ice.ts`: pointer contacts, load accumulation, render composition, reset, audio controls.
 - `src/effects/IceWriting.ts`: half-resolution friction mask and muted underwater light.
@@ -25,7 +40,7 @@ All distances below are CSS pixels and speeds are pixels/second.
 - Modulate contribution and brush radius with stable spatial grain. Current grain is `0.48 + 0.24*sin(x*0.071+y*0.049) + 0.18*sin(y*0.137-x*0.089)`; radius is `5.5 + grain*4`.
 - Feathered radial stamps accumulate in a half-resolution mask. Repeated passes add clarity, while fast strokes stay nearly invisible.
 - Render muted gray-green underwater light through the mask with final opacity capped at 0.25. This is an approximation of translucency; the layer is not actual water refraction.
-- Refrost with exponential decay: remove `1-exp(-dt*0.075)` of mask opacity each frame; half-life approximately 9.2 seconds. Avoid frame-count-based fading.
+- Refrost with exponential decay: remove `1-exp(-dt*0.075)` of mask opacity each frame; half-life approximately 9.2 seconds. Avoid frame-count-based fading. On an 8-bit canvas this formula does not work at normal frame rates; see [Bundled starter](#bundled-starter).
 - Writing does not wipe out the fracture network. Keep contact reflection soft and local.
 
 The implemented pointer handler caps the elapsed segment time at 0.15 seconds to prevent a delayed event producing an oversized contribution. Do not use this cap to delay pointer tracking.
@@ -60,7 +75,7 @@ Current restrained mix:
 
 ## Rejected approaches and lessons
 
-- Blue ice: user chose gray-white.
+- Blue ice: gray-white was chosen instead.
 - Smooth flat pane with thin straight lines: use frost grain and irregular connected plate boundaries.
 - Bright white writing or flying particles on every glide: use subtle wet translucency from accumulated rubbing.
 - Clear writing like fogged glass: enforce a low visibility ceiling; repeated effort improves only slightly.
@@ -70,4 +85,4 @@ Current restrained mix:
 
 ## Verification limits
 
-The session checked builds, browser interactions, audio decode/readiness, mute, and bounded fracture triggers. A focused calculation confirmed slower strokes contribute more than fast strokes. The user's final response accepted the overall direction; detailed phone listening and tactile calibration still depend on their device. Never turn those limited checks into a claim of physical accuracy or universal iPhone verification.
+The session checked builds, browser interactions, audio decode/readiness, mute, and bounded fracture triggers. A focused calculation confirmed slower strokes contribute more than fast strokes. The final review accepted the overall direction; detailed phone listening and tactile calibration still depend on their device. Never turn those limited checks into a claim of physical accuracy or universal iPhone verification.

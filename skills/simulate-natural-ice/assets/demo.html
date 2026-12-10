@@ -1,0 +1,60 @@
+<!doctype html>
+<!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
+     open /demo.html. Slide to rub the frost, hold still to crack the ice, R to refreeze.
+     For sound, put rub.mp3, crack-1.mp3 and crack-2.mp3 here and open /demo.html?sound
+     (references/ice-study.md links the CC0 recordings the study used). -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thin ice</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #989e9c; user-select: none; -webkit-user-select: none }
+  canvas { display: block; width: 100%; height: 100% }
+  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+    justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
+    padding: 10px 16px; border-radius: 16px; background: #1c2321d9; color: #fff; font: 14px system-ui }
+  label { display: flex; align-items: center; gap: 8px }
+  input { width: 110px; accent-color: #dfe8e3 }
+  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+</style>
+<canvas id="ice" aria-label="Ice. Slide to rub the frost, hold still to crack it."></canvas>
+<form>
+  <button type="button" data-look="pond">Pond</button>
+  <button type="button" data-look="blackIce">Black ice</button>
+  <button type="button" data-look="rime">Rime</button>
+  <label>Frost <input id="frost" type="range" min="0" max="1" step=".01"></label>
+  <label>Thickness <input id="thickness" type="range" min="0" max="1" step=".01"></label>
+  <button type="button" id="reset">Refreeze</button>
+  <button type="button" id="mute" hidden>Mute</button>
+</form>
+<script type="module">
+  import { createIceSurface, createIceSound, attachPointer, ICE_LOOKS } from './ice-surface.js';
+
+  const canvas = document.getElementById('ice'), mute = document.getElementById('mute');
+  const sliders = { frost: document.getElementById('frost'), thickness: document.getElementById('thickness') };
+  let sound = null;
+  if (new URLSearchParams(location.search).has('sound')) {
+    let state = 'loading';
+    sound = createIceSound({
+      rub: 'rub.mp3', cracks: ['crack-1.mp3', 'crack-2.mp3'],
+      onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
+    });
+    mute.hidden = false;
+    mute.onclick = () => state === 'error' ? sound.unlock() : sound.toggle();
+  }
+
+  const ice = createIceSurface(canvas, { sound });
+  attachPointer(ice, canvas);
+
+  function look(name) {
+    ice.set(ICE_LOOKS[name]);
+    for (const key in sliders) sliders[key].value = ICE_LOOKS[name][key];
+  }
+  for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
+  for (const key in sliders) sliders[key].oninput = e => ice.set({ [key]: e.target.valueAsNumber });
+  look('pond');
+
+  document.getElementById('reset').onclick = () => ice.reset();
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) ice.reset(); });
+</script>
+</html>

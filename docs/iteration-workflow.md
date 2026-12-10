@@ -60,3 +60,5 @@ Keep every `SKILL.md` in this order, leaving out sections that do not apply:
 8. Related skills and references.
 
 Write instructions for the agent using the skill. Notes about maintaining this repository belong in this document instead. Keep skill content and metadata in English. Do not bundle tracking models, unrelated application code, third-party example source, or audio files; link to sources and credit them.
+
+A skill may bundle one small starter module in `assets/`: dependency-free, limited to the core material, with a demo page, and tested in a browser. Record in the study notes where it differs from the accepted prototype and what has not been tested.
