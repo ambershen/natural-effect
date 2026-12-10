@@ -2,7 +2,7 @@
 
 ## Accepted visual direction
 
-The final user feedback was positive after the surface became whiter and denser. Earlier variants resembled ice: sparse prominent crystals, blue-gray outlines, procedural ridges, and visible glitter were the main failure modes. The following values are starting points from that study, not material constants.
+The final feedback was positive after the surface became whiter and denser. Earlier variants resembled ice: sparse prominent crystals, blue-gray outlines, procedural ridges, and visible glitter were the main failure modes. The following values are starting points from that study, not material constants.
 
 Use an opaque near-white base around RGB (0.985, 0.989, 0.995), broad soft illumination, and low-contrast local shading. Example ambient shading was 0.86 + 0.20 * diffuse. Keep subtle long-scale terrain variation; remove repetitive ripples and high-frequency noise from the geometric normal.
 
@@ -26,6 +26,6 @@ Use white branches with a restrained blue-gray edge for white-background legibil
 
 ## Reference and provenance
 
-The user suggested the [p5.js Snowflakes example](https://p5js.org/examples/Classes-And-Objects-Snowflakes/). It demonstrates particle-system snowfall, not a deformable powder surface. Its page identifies CC BY-NC-SA 4.0 licensing. This skill records general particle concepts and original implementation choices; it does not include that example's code. No p5.js dependency was added to the study.
+A suggested reference was the [p5.js Snowflakes example](https://p5js.org/examples/Classes-And-Objects-Snowflakes/). It demonstrates particle-system snowfall, not a deformable powder surface. Its page identifies CC BY-NC-SA 4.0 licensing. This skill records general particle concepts and original implementation choices; it does not include that example's code. No p5.js dependency was added to the study.
 
 Source map in the original application: `src/effects/GranularRenderer.ts` for surface shading and cached crystals, `public/textures/snowflake-*.svg` for airborne artwork, and `src/sand.ts` for snowfall. These paths are optional reference locations; the skill works without that application.

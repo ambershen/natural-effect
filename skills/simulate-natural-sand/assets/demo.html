@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
+     open /demo.html. Drag to draw, hold to sink deeper, Palm or Shift for a broad sweep, R to smooth.
+     For sound, put pour.mp3 here and open /demo.html?sound (references/sand-study.md links the
+     CC0 recording the study used). -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sand</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #b8925f; user-select: none; -webkit-user-select: none }
+  canvas { display: block; width: 100%; height: 100% }
+  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+    justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
+    padding: 10px 16px; border-radius: 16px; background: #2b2118d9; color: #fff; font: 14px system-ui }
+  label { display: flex; align-items: center; gap: 8px }
+  input { width: 110px; accent-color: #f5cd90 }
+  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  button[aria-pressed=true] { background: #f5cd90; color: #2b2118 }
+</style>
+<canvas id="sand" aria-label="Sand. Drag to draw, hold to sink deeper."></canvas>
+<form>
+  <button type="button" data-look="desert">Desert</button>
+  <button type="button" data-look="wetBeach">Wet beach</button>
+  <button type="button" data-look="zenGarden">Zen garden</button>
+  <label>Moisture <input id="moisture" type="range" min="0" max="1" step=".01"></label>
+  <label>Relief <input id="relief" type="range" min="0" max="1" step=".01"></label>
+  <button type="button" id="palm" aria-pressed="false">Palm</button>
+  <button type="button" id="reset">Smooth</button>
+  <button type="button" id="mute" hidden>Mute</button>
+</form>
+<script type="module">
+  import { createSandSurface, createSandSound, attachPointer, SAND_LOOKS } from './sand-surface.js';
+
+  const canvas = document.getElementById('sand'), mute = document.getElementById('mute'), palm = document.getElementById('palm');
+  const sliders = { moisture: document.getElementById('moisture'), relief: document.getElementById('relief') };
+  let sound = null;
+  if (new URLSearchParams(location.search).has('sound')) {
+    let state = 'loading';
+    sound = createSandSound({
+      url: 'pour.mp3', from: 8, to: 15, // the steady stretch of the study's recording
+      onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
+    });
+    mute.hidden = false;
+    mute.onclick = () => state === 'error' ? sound.unlock() : sound.toggle();
+  }
+
+  const sand = createSandSurface(canvas, { sound });
+  let broad = false;
+  palm.onclick = () => palm.setAttribute('aria-pressed', broad = !broad);
+  attachPointer(sand, canvas, e => ({ radius: broad || e.shiftKey ? 43 : 13 }));
+
+  function look(name) {
+    sand.set(SAND_LOOKS[name]);
+    for (const key in sliders) sliders[key].value = SAND_LOOKS[name][key];
+  }
+  for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
+  for (const key in sliders) sliders[key].oninput = e => sand.set({ [key]: e.target.valueAsNumber });
+  look('desert');
+
+  document.getElementById('reset').onclick = () => sand.reset();
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) sand.reset(); });
+</script>
+</html>

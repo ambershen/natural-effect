@@ -1,11 +1,48 @@
 ---
 name: simulate-natural-sand
-description: Build or refine interactive sand surfaces with granular texture, furrows, displaced rims, downhill settling, and movement-driven sound. Use for touch or gesture drawing in sand and temporary canvas studies.
+description: Create or refine interactive sand you can draw in, such as desert dunes, a wet beach, or a zen garden, with furrows, displaced rims, slumping edges, and movement-driven sound. Includes a tested WebGL module. Use for touch, mouse, or gesture drawing in sand. Not for sandstorms, falling-sand games, or 3D sand castles.
 ---
 
 # Simulate Natural Sand
 
 Translate a finger moving through loose grains into a changing surface. Establish the intended material first: dry loose sand, damp compact sand, and submerged sand need different responses. The documented prototype models dry sand artistically, not a validated granular solver.
+
+## Start here
+
+For a web page, start from [assets/sand-surface.js](assets/sand-surface.js), a dependency-free ES module with grains, dunes, furrows, rims, settling, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it.
+
+```js
+import { createSandSurface, createSandSound, attachPointer } from './sand-surface.js';
+
+const sound = createSandSound({ url: 'pour.mp3', from: 8, to: 15 }); // optional
+const sand = createSandSurface(canvas, { sound });   // CSS sets the canvas size
+attachPointer(sand, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
+```
+
+1. Set the look with `moisture` and `relief` (below). `set()` changes them live and keeps the drawing.
+2. Touch screens have no Shift key, so offer a button for a palm-sized brush.
+3. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels sinks deeper, so a slightly shaky tracked hand still works.
+4. For sound, download the recording linked in the [study notes](references/sand-study.md#reference-provenance) or use another licensed take; none is bundled. Use `onState` to show mute and retry.
+5. Check a whole drawing, a long hold, and the surface after `reset()`.
+
+In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, wind, or sand building up over time.
+
+## Moisture and relief
+
+Sand has no single correct look. Two independent controls cover the range, and both run from 0 to 1:
+
+- **`moisture`** is how damp the sand is. Dry sand is pale and slumps; damp sand is darker, with crisp edges and walls that stand.
+- **`relief`** is the height of the dunes, from level to dramatic. It does not change how deep a finger goes.
+
+| Look | `moisture` | `relief` | Reads as |
+| --- | --- | --- | --- |
+| `SAND_LOOKS.desert` | 0 | 0.5 | The original study: dry, loose dunes in low sun |
+| `SAND_LOOKS.wetBeach` | 0.8 | 0.08 | Flat, dark sand with crisp marks |
+| `SAND_LOOKS.zenGarden` | 0.15 | 0 | Pale, level and quiet |
+
+Choose from the words in the request: "desert" or "dunes" raises relief; "beach", "shore", or "after the tide" raises moisture; "calm" or "garden" lowers both. Start from the nearest look and adjust it. If the person may want to explore, expose both as sliders with the looks as shortcuts, rather than building separate modes.
+
+Each look also sets `color` and `sun`. Level sand needs a higher sun: a low one gives dunes their shape but makes flat ground dull.
 
 ## Observe and decompose
 
@@ -27,7 +64,7 @@ Use a credited grain recording when appropriate, then shape playback with moveme
 
 ## Study preset (Natural Effects)
 
-These are the accepted choices of the original study, not general rules: dry, loose desert sand with warped wind ripples; marks persist until redistributed; one credited CC0 pour recording shaped by speed and contact area (see the study record).
+These are the accepted choices of the original study, not general rules: dry, loose desert sand with a few broad, rounded dunes (an early version also had wind ripples); marks persist until redistributed; one credited CC0 pour recording shaped by speed and contact area (see the study record).
 
 ## Verify
 

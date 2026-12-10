@@ -1,26 +1,65 @@
 ---
 name: simulate-natural-snow
-description: Create or refine interactive powder snow, readable six-arm snowfall, dwell-based impressions, and gradual snow coverage. Use for snow surface artwork and touch or camera-driven snow simulations.
+description: Create or refine interactive snow seen from above that you can draw and press into, with deepening prints, falling six-arm crystals, and fresh snow that covers the marks. Includes a tested WebGL module. Use for touch, mouse, or gesture-driven snow surfaces. Not for a simple falling-snow overlay on a page, or 3D snow scenes.
 ---
 
 # Simulate Natural Snow
 
 Build snow as a soft, opaque, densely layered material. Keep surface texture, airborne crystals, and deformation as separate systems that agree visually. This skill captures an artistically accepted browser study, not a physically validated snow model. Adapt its aesthetic to the user's request.
 
+## Start here
+
+For a web page, start from [assets/snow-surface.js](assets/snow-surface.js), a dependency-free ES module with powder, prints, rims, snowfall, coverage, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it.
+
+```js
+import { createSnowSurface, createSnowSound, attachPointer } from './snow-surface.js';
+
+const sound = createSnowSound({                      // optional
+  swish: { url: 'swish.mp3', from: 4, to: 30 },
+  crunch: { url: 'crunch.mp3', from: 6.2, to: 40 },
+});
+const snow = createSnowSurface(canvas, { sound });   // CSS sets the canvas size
+attachPointer(snow, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
+```
+
+1. Set the look with `softness` and `snowfall` (below). `set()` changes them live and keeps the prints.
+2. Touch screens have no Shift key, so offer a button for a palm-sized brush.
+3. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels presses deeper, so a slightly shaky tracked hand still works. `stats.load` runs from 0 to 1 if the piece should show how far a press has gone.
+4. For sound, download the recordings linked in the [simulation notes](references/snow-simulation.md#sound) or use other licensed takes; none are bundled. Use `onState` to show mute and retry.
+5. Check a trace, a long hold, and snowfall covering both.
+
+In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, and snowfall restores the surface rather than piling up on it.
+
+## Softness and snowfall
+
+Snow has no single correct look. Two independent controls cover the range, and both run from 0 to 1:
+
+- **`softness`** is how far the snow gives. Packed snow takes shallow prints with little rim; powder takes deep ones with a loose rim.
+- **`snowfall`** is how much snow is in the air and how quickly it covers marks. At 0 the air is clear and prints stay.
+
+| Look | `softness` | `snowfall` | Reads as |
+| --- | --- | --- | --- |
+| `SNOW_LOOKS.freshPowder` | 0.5 | 0 | The original study: still, untouched powder |
+| `SNOW_LOOKS.snowyDay` | 0.5 | 0.5 | The study with its snowfall on |
+| `SNOW_LOOKS.blizzard` | 0.9 | 1 | Deep, loose, and quickly covered |
+| `SNOW_LOOKS.packed` | 0.1 | 0 | Firm, with shallow prints |
+
+Choose from the words in the request: "fluffy", "deep", or "powder" raises softness; "footpath" or "crust" lowers it; "storm" raises snowfall. If marks must last, keep snowfall at 0. Start from the nearest look and adjust it. If the person may want to explore, expose both as sliders with the looks as shortcuts, rather than building separate modes.
+
 ## Choose the relevant workflow
 
-- For appearance or falling snow, read [references/snow-appearance.md](references/snow-appearance.md). Reusable original SVG snowflakes are in `assets/`.
+- For appearance or falling snow, read [references/snow-appearance.md](references/snow-appearance.md). Reusable original SVG snowflakes are in `assets/`; the module draws the same three shapes itself and does not need the files.
 - For pressing, drawing, settling, snowfall coverage, or input, read [references/snow-simulation.md](references/snow-simulation.md).
 
 ## Essential decisions
 
 Favor a near-white matte base, dense fine crystals, and restrained cool crevices. Strong blue shadows, isolated outlined crystals, noisy embossed normals, and glints made this study look like ice. Preserve enough local shade to read an impression without tinting its interior blue.
 
-Airborne snow must remain recognizable at the actual viewport size. In this study the user preferred visible six-arm branched SVG crystals over tiny aggregates. Treat that as an artistic legibility choice; do not imply all natural snow consists of large isolated symmetric crystals. Avoid bead-like circles with offset shadows.
+Airborne snow must remain recognizable at the actual viewport size. The study chose visible six-arm branched crystals over tiny aggregates. Treat that as an artistic legibility choice; do not imply all natural snow consists of large isolated symmetric crystals. Avoid bead-like circles with offset shadows.
 
 Map holding longer to deeper compression unless hardware provides reliable pressure. Do not claim ordinary touch or a webcam measures force. Preserve existing responsive hand tracking when changing material appearance.
 
-Use the application's existing renderer when practical. SVG, Canvas, WebGL, p5.js, Blender, or TouchDesigner are implementation choices, not required dependencies. Cache static crystal layers instead of drawing thousands of vectors each frame. A baked surface texture still needs to respond to compaction and fresh coverage.
+Use the application's existing renderer when practical. SVG, Canvas, WebGL, p5.js, Blender, or TouchDesigner are implementation choices, not required dependencies. Cache static crystal layers instead of drawing thousands of vectors each frame, and use premultiplied alpha for them: otherwise scaling mixes in transparent black and leaves grey worm-like marks between crystals. A baked surface texture still needs to respond to compaction and fresh coverage.
 
 ## Verification and reporting
 
@@ -32,7 +71,7 @@ Keep texture, compression, displaced rim material, settling, and replenishment a
 
 ## Sound
 
-This skill does not establish an accepted snow audio recipe. If sound is requested, treat it as a new experiment: audition it against the contact scale, and make it stop with movement.
+The application and the module use two recordings: a soft swish that follows movement, and a crunch heard only while a held print is still getting deeper. Both stop when the action stops. This mix has not been recorded as accepted, so audition it against the contact scale. Open each new press on a fresh crunch, but do not restart it when slow tracing flickers between moving and pressing.
 
 ## Study preset (Natural Effects)
 

@@ -1,0 +1,65 @@
+<!doctype html>
+<!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
+     open /demo.html. Drag to trace, hold to press deeper, Palm or Shift for a broad sweep, R for fresh snow.
+     For sound, put swish.mp3 and crunch.mp3 here and open /demo.html?sound
+     (references/snow-simulation.md links the CC0 recordings the study used). -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #e9edf0; user-select: none; -webkit-user-select: none }
+  canvas { display: block; width: 100%; height: 100% }
+  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+    justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
+    padding: 10px 16px; border-radius: 16px; background: #27313ad9; color: #fff; font: 14px system-ui }
+  label { display: flex; align-items: center; gap: 8px }
+  input { width: 110px; accent-color: #dcebf5 }
+  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  button[aria-pressed=true] { background: #dcebf5; color: #27313a }
+</style>
+<canvas id="snow" aria-label="Snow. Drag to trace, hold to press deeper."></canvas>
+<form>
+  <button type="button" data-look="freshPowder">Fresh powder</button>
+  <button type="button" data-look="snowyDay">Snowy day</button>
+  <button type="button" data-look="blizzard">Blizzard</button>
+  <button type="button" data-look="packed">Packed</button>
+  <label>Softness <input id="softness" type="range" min="0" max="1" step=".01"></label>
+  <label>Snowfall <input id="snowfall" type="range" min="0" max="1" step=".01"></label>
+  <button type="button" id="palm" aria-pressed="false">Palm</button>
+  <button type="button" id="reset">Fresh snow</button>
+  <button type="button" id="mute" hidden>Mute</button>
+</form>
+<script type="module">
+  import { createSnowSurface, createSnowSound, attachPointer, SNOW_LOOKS } from './snow-surface.js';
+
+  const canvas = document.getElementById('snow'), mute = document.getElementById('mute'), palm = document.getElementById('palm');
+  const sliders = { softness: document.getElementById('softness'), snowfall: document.getElementById('snowfall') };
+  let sound = null;
+  if (new URLSearchParams(location.search).has('sound')) {
+    let state = 'loading';
+    sound = createSnowSound({
+      swish: { url: 'swish.mp3', from: 4, to: 30 }, crunch: { url: 'crunch.mp3', from: 6.2, to: 40 }, // steady stretches
+      onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
+    });
+    mute.hidden = false;
+    mute.onclick = () => state === 'error' ? sound.unlock() : sound.toggle();
+  }
+
+  const snow = createSnowSurface(canvas, { sound });
+  let broad = false;
+  palm.onclick = () => palm.setAttribute('aria-pressed', broad = !broad);
+  attachPointer(snow, canvas, e => ({ radius: broad || e.shiftKey ? 43 : 13 }));
+
+  function look(name) {
+    snow.set(SNOW_LOOKS[name]);
+    for (const key in sliders) sliders[key].value = SNOW_LOOKS[name][key];
+  }
+  for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
+  for (const key in sliders) sliders[key].oninput = e => snow.set({ [key]: e.target.valueAsNumber });
+  look('freshPowder');
+
+  document.getElementById('reset').onclick = () => snow.reset();
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) snow.reset(); });
+</script>
+</html>
