@@ -1,0 +1,190 @@
+<!doctype html>
+<!-- The same gallery that opens naturaleffects.vercel.app, for trying changes locally. Modules need a web server: run "npx serve" in the repository root, then open
+     /gallery/. A link such as /gallery/#sand/wetBeach opens that look. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Natural Effects gallery</title>
+<meta name="description" content="Touch water, ice, fog, sand and snow, adjust how they behave, and copy the request that makes each one with a coding agent.">
+<meta property="og:title" content="Natural Effects gallery">
+<meta property="og:description" content="Touch water, ice, fog, sand and snow, then copy the request that makes each one.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://naturaleffects.vercel.app/media/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  /* Same paper, ink and serif as naturaleffects.vercel.app. */
+  :root { --paper: #f3f2ee; --ink: #151515; --soft: #55534d; --rule: #15151526; --serif: Georgia, "Times New Roman", serif; --sans: system-ui, -apple-system, "Segoe UI", sans-serif; color-scheme: light }
+  * { box-sizing: border-box; min-width: 0 }
+  html, body { height: 100%; margin: 0 }
+  body { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 400px; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--serif) }
+  a { color: inherit }
+  header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 14px 24px; font: 14px var(--sans) }
+  header a { text-underline-offset: 3px }
+  header .mark { font: italic 19px var(--serif); text-decoration: none }
+  header nav { display: flex; gap: 20px }
+  #stage { position: relative; overflow: hidden; background: #cfcdc6 }
+  #stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair }
+  #stage p { position: absolute; left: 20px; bottom: 18px; margin: 0; padding: 8px 14px; border-radius: 99px; background: #f3f2eeeb; font: 14px var(--sans); pointer-events: none; transition: opacity .8s }
+  #stage p.quiet { opacity: 0 }
+  #panel { display: flex; flex-direction: column; gap: 22px; overflow-y: auto; padding: 8px 24px 28px }
+  h1 { margin: 0; font: 400 40px/1.05 var(--serif); letter-spacing: -.02em }
+  h2 { margin: 0 0 8px; font: 600 14px var(--sans) }
+  .place { margin: 6px 0 0; font-style: italic; color: var(--soft) }
+  .row { display: flex; flex-wrap: wrap; gap: 8px }
+  button { min-height: 40px; padding: 8px 14px; border: 1px solid var(--rule); border-radius: 99px; background: #fbfaf7; color: var(--ink); font: 14px var(--sans); cursor: pointer }
+  button:hover { border-color: #15151570 }
+  button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--paper) }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+  #materials { display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--rule) }
+  #materials button { padding: 8px 0 10px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; font-size: 15px }
+  #materials button[aria-pressed=true] { border-color: var(--ink); color: var(--ink); font-weight: 600 }
+  label { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font: 14px var(--sans) }
+  label + label { margin-top: 14px }
+  label b { font-weight: 600 }
+  label output { font-variant-numeric: tabular-nums }
+  label input { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--ink) }
+  label small { font-size: 13px; color: var(--soft) }
+  #request { margin: 0 0 12px; padding: 16px; border: 1px solid var(--rule); border-radius: 10px; background: #fbfaf7; font-size: 16px; overflow-wrap: anywhere }
+  .copy { background: var(--ink); border-color: var(--ink); color: var(--paper) }
+  .copy:hover { background: #333 }
+  code { display: block; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 10px; font: 13px/1.5 ui-monospace, Menlo, monospace; overflow-wrap: anywhere }
+  .note { margin: 10px 0 0; font: 14px/1.5 var(--sans); color: var(--soft) }
+  @media (max-width: 800px) {
+    html, body { height: auto }
+    body { display: block }
+    header { padding: 12px 16px }
+    #stage { position: sticky; top: 0; z-index: 1; height: 48vh; height: 48svh }
+    #stage p { left: 12px; bottom: 12px }
+    #panel { overflow: visible; padding: 8px 16px 32px }
+    h1 { font-size: 34px }
+  }
+</style>
+<header>
+  <a class="mark" href="https://naturaleffects.vercel.app/">Natural Effects</a>
+  <nav><a href="https://naturaleffects.vercel.app/">The artwork</a><a href="https://github.com/ambershen/natural-effect">GitHub</a></nav>
+</header>
+<div id="stage"><p id="hint"></p></div>
+<main id="panel">
+  <div id="materials" class="row" role="group" aria-label="Material"></div>
+  <div><h1 id="name"></h1><p class="place">Inspired by <span id="place"></span></p></div>
+  <section><h2>Look</h2><div id="looks" class="row"></div></section>
+  <section id="controls" aria-label="Adjust the look"></section>
+  <div id="tools" class="row"></div>
+  <section>
+    <h2>Give this to your coding agent</h2>
+    <p id="request"></p>
+    <button type="button" class="copy" data-copy="request">Copy for your agent</button>
+  </section>
+  <section>
+    <h2>Install the skills first</h2>
+    <code id="install">/plugin install natural-effects --marketplace ambershen/natural-effect</code>
+    <p class="row note"><button type="button" data-copy="install">Copy for Claude Code</button></p>
+    <p class="note">For Claude Code 2.1.275 or later. <a href="https://github.com/ambershen/natural-effect#install">Other ways to install</a></p>
+    <p class="note">This gallery runs the starter code that comes with each skill. An agent builds on it, so your result will differ. It is silent here; each skill links to free recordings.</p>
+  </section>
+</main>
+<script type="module">
+  import { MATERIALS, requestFor } from './materials.js';
+
+  const $ = id => document.getElementById(id), stage = $('stage'), hint = $('hint');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let material, look, values, surface, canvas, detach, broad = false, demo = 0;
+
+  function button(text, pressed, onclick) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text; b.onclick = onclick;
+    if (pressed !== null) b.setAttribute('aria-pressed', pressed);
+    return b;
+  }
+
+  function stopDemo() {
+    cancelAnimationFrame(demo);
+    surface?.end('demo');
+  }
+  /** Draw one stroke on arrival, so the material shows what it does before anyone touches it. */
+  function playDemo() {
+    stopDemo();
+    if (calm) return;
+    const { path, seconds, hold } = material.stroke, box = stage.getBoundingClientRect();
+    const reach = Math.min(box.width, box.height) / 2, at = t => { const [x, y] = path(t); return [box.width / 2 + x * reach, box.height / 2 + y * reach]; };
+    const start = performance.now() + 700;
+    let begun = false;
+    demo = requestAnimationFrame(function draw(now) {
+      const t = (now - start) / 1000 / seconds;
+      if (t >= 0) {
+        if (!begun) { surface.begin('demo', ...at(0)); begun = true; }
+        surface.move('demo', ...at(Math.min(1, t)));
+      }
+      if (t < 1 + hold / seconds) demo = requestAnimationFrame(draw); else surface.end('demo');
+    });
+  }
+
+  function open(nextMaterial, nextLook) {
+    stopDemo();
+    if (nextMaterial !== material) {
+      detach?.(); surface?.destroy();
+      canvas?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); // browsers allow only a few at once
+      canvas?.remove();
+      material = nextMaterial; broad = false;
+      canvas = document.createElement('canvas');
+      canvas.setAttribute('aria-label', `${material.name}. ${material.hint}`);
+      stage.prepend(canvas);
+      surface = material.create(canvas);
+      canvas.addEventListener('pointerdown', () => { stopDemo(); hint.classList.add('quiet'); });
+      detach = material.attach(surface, canvas, e => broad || e.shiftKey ? material.tool?.begin ?? {} : {});
+      hint.textContent = material.hint; hint.classList.remove('quiet');
+    } else surface.reset();
+    look = nextLook;
+    values = Object.fromEntries(material.controls.map(([key]) => [key, look.values[key]]));
+    if (material.view) surface.setView(material.view(look.id));
+    surface.set(look.values);
+    history.replaceState(null, '', `#${material.id}/${look.id}`);
+    render();
+    playDemo();
+  }
+
+  function render() {
+    $('name').textContent = material.name;
+    $('place').textContent = material.place;
+    $('materials').replaceChildren(...MATERIALS.map(m => button(m.name, m === material, () => open(m, m.looks[0]))));
+    $('looks').replaceChildren(...material.looks.map(l => button(l.name, l === look, () => open(material, l))));
+    $('controls').replaceChildren(...material.controls.map(([key, name, low, high]) => {
+      const label = document.createElement('label'), input = document.createElement('input'), output = document.createElement('output');
+      const b = document.createElement('b'), from = document.createElement('small'), to = document.createElement('small');
+      b.textContent = name; from.textContent = low; to.textContent = high;
+      Object.assign(input, { type: 'range', min: 0, max: 1, step: 0.01, value: values[key], id: key });
+      output.textContent = values[key].toFixed(2);
+      input.oninput = () => {
+        values[key] = input.valueAsNumber; output.textContent = values[key].toFixed(2);
+        surface.set({ [key]: values[key] });
+        $('request').textContent = requestFor(material, look, values);
+      };
+      label.append(b, output, input, from, to);
+      return label;
+    }));
+    const tools = [button(material.reset, null, () => { stopDemo(); surface.reset(); })];
+    if (material.tool) tools.unshift(button(material.tool.label, broad, e => { broad = !broad; e.currentTarget.setAttribute('aria-pressed', broad); }));
+    $('tools').replaceChildren(...tools);
+    $('request').textContent = requestFor(material, look, values);
+  }
+
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    const label = b.textContent;
+    b.onclick = async () => {
+      const source = $(b.dataset.copy);
+      try { await navigator.clipboard.writeText(source.textContent); b.textContent = 'Copied'; }
+      catch { getSelection().selectAllChildren(source); b.textContent = 'Selected'; }
+      setTimeout(() => { b.textContent = label; }, 1600);
+    };
+  }
+
+  function fromAddress() {
+    const [m, l] = location.hash.slice(1).split('/');
+    const found = MATERIALS.find(x => x.id === m) ?? MATERIALS[0];
+    const wanted = found.looks.find(x => x.id === l) ?? found.looks[0];
+    if (found !== material || wanted !== look) open(found, wanted);
+  }
+  addEventListener('hashchange', fromAddress);
+  fromAddress();
+</script>
+</html>

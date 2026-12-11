@@ -446,6 +446,7 @@ export function createSnowSurface(canvas, options = {}) {
     // The map is a little taller than the window, so a phone's address bar collapsing keeps the
     // drawing. Rotating or a large resize starts with fresh snow.
     const keep = nw === w && nh <= fieldH && nh >= fieldH * 0.6;
+    if (!keep) for (const f of flakes) { f.x *= nw / w; f.y *= nh / h; } // spread them over the new size
     w = nw; h = nh; dpr = nd;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     if (!keep) {

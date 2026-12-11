@@ -1,93 +1,92 @@
 # Natural Effects
 
-A growing collection of skills for creating interactive natural materials and motion.
+Skills that teach a coding agent to build water, ice, fog, sand and snow you can touch.
 
-These skills capture material behavior, implementation patterns, sound mappings, and lessons from iteration. They guide a coding agent's decisions, and each material skill also bundles a small starter module to build from. They are not a full rendering library or a physically validated simulation package.
+![A finger moving through water, sand, fogged glass, ice and snow](docs/media/natural-effects.webp)
 
-The collection grew out of [Natural Effects](https://naturaleffects.vercel.app/) (first titled States of Water): an exploration of familiar natural interactions as expressive surfaces. It now includes water, ice, condensation, sand, and snow.
+**[Try them live](https://naturaleffects.vercel.app/)**: touch each material, adjust it, and copy the request that makes it.
 
-| Water | Ice | Sand | Snow |
-| --- | --- | --- | --- |
-| ![Water ripples and wakes](docs/media/water.jpg) | ![Ice with irregular fractures](docs/media/ice.jpg) | ![A heart drawn in sand](docs/media/sand.jpg) | ![Letters pressed into snow](docs/media/snow.jpg) |
+## Install
 
-Stills from the Natural Effects app. The project began with a real fogged car window:
-
-![A heart drawn on a fogged car window](docs/media/fog.jpg)
-
-## Three connected layers
-
-1. **Interaction:** turn sensed movement into stable contact signals.
-2. **Materials:** define how each surface responds, sounds, and changes over time.
-3. **Creative recipes:** combine these behaviors into drawing and storytelling tools.
-
-## Skills
-
-| Skill | Focus |
-| --- | --- |
-| [simulate-natural-water](skills/simulate-natural-water/SKILL.md) | Ripples, wakes, stirring, reflection, refraction, and chop and depth controls. Includes [starter code](skills/simulate-natural-water/assets/water-surface.js). |
-| [simulate-natural-ice](skills/simulate-natural-ice/SKILL.md) | Faint friction writing, irregular growing fractures, restrained material sound, and frost and thickness controls. Includes [starter code](skills/simulate-natural-ice/assets/ice-surface.js). |
-| [simulate-natural-fog](skills/simulate-natural-fog/SKILL.md) | Fogged glass, narrow writing, broad wiping, gradual recovery, and mist and glow controls. Includes [starter code](skills/simulate-natural-fog/assets/fog-surface.js). |
-| [simulate-natural-sand](skills/simulate-natural-sand/SKILL.md) | Granular furrows, displaced rims, settling, movement-driven sound, and moisture and relief controls. Includes [starter code](skills/simulate-natural-sand/assets/sand-surface.js). |
-| [simulate-natural-snow](skills/simulate-natural-snow/SKILL.md) | Dense powder texture, six-arm snowfall, dwell compression, settling, fresh coverage, and softness and snowfall controls. Includes [starter code](skills/simulate-natural-snow/assets/snow-surface.js). |
-| [natural-motion-interaction](skills/natural-motion-interaction/SKILL.md) | Touch and camera input, contact lifecycles, gesture mapping, smoothing, and coordinate alignment. |
-| [temporary-canvas](skills/temporary-canvas/SKILL.md) | A creative recipe connecting condensation, sand, and snow through temporary drawing. |
-
-Material skills can be used independently. The motion skill provides shared input guidance while leaving each material free to respond differently.
-
-## Use with Claude Code
-
-Install all seven skills as a plugin (Claude Code 2.1.275 or later):
+**Claude Code** 2.1.275 or later: run
 
 ```text
 /plugin install natural-effects --marketplace ambershen/natural-effect
 ```
 
-On older versions, add the marketplace first, then install:
+**Codex:** send this as a message. The skills are ready on your next one.
+
+```text
+Use $skill-installer to install these skills from https://github.com/ambershen/natural-effect: skills/simulate-natural-water, skills/simulate-natural-ice, skills/simulate-natural-fog, skills/simulate-natural-sand, skills/simulate-natural-snow, skills/natural-motion-interaction and skills/temporary-canvas
+```
+
+<details>
+<summary>Older Claude Code, or single skills</summary>
+
+**Older Claude Code:** add the marketplace first, then install.
 
 ```text
 /plugin marketplace add ambershen/natural-effect
 /plugin install natural-effects@natural-effect
 ```
 
-Plugin skills are namespaced, for example `/natural-effects:simulate-natural-water`. Claude also loads a skill on its own when your request matches its description.
+**Single skills:** copy folders from `skills/` into `~/.claude/skills/` for all your Claude Code projects, `.claude/skills/` for one, or `~/.codex/skills/` for Codex.
 
-To install individual skills instead, copy folders from `skills/` into `~/.claude/skills/` (all your projects) or `.claude/skills/` (one project).
+</details>
 
-## Use with Codex
+## Ask for this, get this
 
-Clone this repository and copy the desired folders from `skills/` into your Codex skills directory, normally `~/.codex/skills/` or `$CODEX_HOME/skills` when configured. Review existing folders before replacing a skill with the same name.
+Describe what you want in your own words. The agent picks the skill, starts from its tested code, and adapts it to your project.
 
-Once discovered by Codex, invoke a skill by name, for example:
+| Ask | Starting point |
+| --- | --- |
+| "Make a clear swimming pool seen from above, with ripples when I touch it." | [![Ripples bending pool tiles](docs/media/water-starter.jpg)](https://naturaleffects.vercel.app/#water/pool) |
+| "Make a white crust of rime over thin ice that breaks easily." | [![Cracks spreading through frosted ice](docs/media/ice-starter.jpg)](https://naturaleffects.vercel.app/#ice/rime) |
+| "Make a fogged window at night that I can write on, with city lights behind it." | [![A heart drawn on fogged glass over city lights](docs/media/fog-starter.jpg)](https://naturaleffects.vercel.app/#fog/cityGlow) |
+| "Make desert dunes in low sun that I can draw in." | [![A spiral drawn in sand](docs/media/sand-starter.jpg)](https://naturaleffects.vercel.app/#sand/desert) |
+| "Make untouched powder snow that keeps every mark I press into it." | [![A heart pressed into snow](docs/media/snow-starter.jpg)](https://naturaleffects.vercel.app/#snow/freshPowder) |
 
-```text
-Use $simulate-natural-water to build a quiet water surface that responds to touch with directional wakes and decaying ripples.
+The pictures show the starter code as it comes. What your agent builds on it will differ.
 
-Use $simulate-natural-fog with $natural-motion-interaction to create a fogged mirror: pinch to write, open palm to wipe, and release to stop.
-```
+## The skills
 
-## Structure
+Each material has two sliders, from 0 to 1, and named looks that set them.
 
-Each skill includes:
+| Skill | Sliders | Looks |
+| --- | --- | --- |
+| [simulate-natural-water](skills/simulate-natural-water/SKILL.md) | `chop`, `depth` | pool, pond, lake |
+| [simulate-natural-ice](skills/simulate-natural-ice/SKILL.md) | `frost`, `thickness` | frozen pond, black ice, rime |
+| [simulate-natural-fog](skills/simulate-natural-fog/SKILL.md) | `mist`, `glow` | daylight, city glow, heavy mist |
+| [simulate-natural-sand](skills/simulate-natural-sand/SKILL.md) | `moisture`, `relief` | desert, wet beach, zen garden |
+| [simulate-natural-snow](skills/simulate-natural-snow/SKILL.md) | `softness`, `snowfall` | fresh powder, snowy day, blizzard, packed |
 
-- `SKILL.md`: scope, material principles, workflow, and meaningful verification.
-- `references/`: implementation notes, tuning examples, rejected approaches, and known limits.
-- `assets/` (some skills): reusable files, such as starter modules, their demo pages, and snowflake SVGs.
-- `agents/openai.yaml`: English discovery metadata and an example invocation.
+Two more skills work across materials:
 
-All skill content is written in English. Numeric values describe particular studies rather than universal physical constants. Project-specific preferences are identified as such.
+| Skill | What it adds | Ask |
+| --- | --- | --- |
+| [natural-motion-interaction](skills/natural-motion-interaction/SKILL.md) | Steady input from touch, a mouse, or hands seen by a camera | "Let me write on the fogged window by pinching in front of my camera." |
+| [temporary-canvas](skills/temporary-canvas/SKILL.md) | Drawing and storytelling on surfaces that slowly forget | "Make a message in the snow that disappears as more snow falls." |
 
-## Scope and source material
+## What comes with each material
 
-This repository contains skill instructions, reference notes, original snowflake SVG assets, and a starter module for each of the five materials. The full application code, tracking models, and audio assets are maintained separately in a private repository. Source maps identify project-relative paths; the skills remain usable when that implementation is unavailable.
+- **Starter code:** one JavaScript file with no dependencies, for mouse, touch and pen.
+- **A demo page** to run and take apart. Run `npx serve` in this repository, then open `/gallery/` for all five.
+- **Guidance** on how the material looks, moves, sounds and recovers, and what was tried and rejected.
 
-Reference notes distinguish accepted behavior from experiments. Breath detection remains experimental, and source or build checks alone do not establish natural sound, reliable gesture recognition, or physical accuracy.
+**Good to know:** these are visual studies, not physics simulations. The starters have been checked in desktop Chrome, including emulated touch, but not yet in Safari, on physical phones, or with a live camera. Recordings are not included; each skill links to free ones.
 
-Future skills can extend the collection to other materials and phenomena as working experiments provide useful, reusable lessons.
+## Where this comes from
 
-## Continuing the studies
+The skills grew out of [Natural Effects](https://naturaleffects.vercel.app/), an interactive artwork that began with a fogged car window. Each material is inspired by a place: water by Lake Tahoe, ice by Chicago, fog by Salt Lake City, sand by New Mexico, and snow by New York.
 
-Use the [iteration workflow](docs/iteration-workflow.md) to capture references, compare gestures, and promote reviewed lessons into skills. Keep accepted prototypes and open experiments separate. These documents describe reusable decisions; only small, tested starter modules are bundled; the full application stays separate.
+![The fogged car window that started the project](docs/media/fog.jpg)
+
+The artwork is fuller than the starters here, and its source is kept in a separate private project.
+
+## Contribute
+
+New materials, looks and fixes are welcome, from rain on a window to frost on a leaf. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE). Reference photos and audio named in the study notes belong to their creators and are linked, not included.
+[MIT](LICENSE). Photos and recordings named in the study notes belong to their creators and are linked, not included.
