@@ -1,6 +1,6 @@
 // Interactive sand you can draw in, rendered with WebGL. No dependencies. MIT, from the Natural Effects study.
 //
-//   const sound = createSandSound({ url: 'pour.mp3', from: 8, to: 15 }); // optional
+//   const sound = createSandSound({ url: 'sounds/pour.mp3', from: 8, to: 15 }); // optional, CC0 file in sounds/
 //   const sand = createSandSurface(canvas, { sound });  // canvas sized by CSS
 //   const detach = attachPointer(sand, canvas);         // mouse, touch, pen
 //   sand.set({ moisture: 0.8, relief: 0.1 });           // or sand.set(SAND_LOOKS.wetBeach)

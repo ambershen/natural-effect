@@ -1,8 +1,7 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
      open /demo.html. Drag to draw, hold to sink deeper, Palm or Shift for a broad sweep, R to smooth.
-     For sound, put pour.mp3 here and open /demo.html?sound (references/sand-study.md links the
-     CC0 recording the study used). -->
+     Silent by default. Open /demo.html?sound to hear the CC0 recording in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -38,7 +37,7 @@
   if (new URLSearchParams(location.search).has('sound')) {
     let state = 'loading';
     sound = createSandSound({
-      url: 'pour.mp3', from: 8, to: 15, // the steady stretch of the study's recording
+      url: 'sounds/pour.mp3', from: 8, to: 15, // the steady stretch of the study's recording
       onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
     });
     mute.hidden = false;

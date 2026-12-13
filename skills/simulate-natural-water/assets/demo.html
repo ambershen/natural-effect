@@ -1,8 +1,7 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
      open /demo.html. Tap, drag, curl a stroke to stir, or use two fingers. R stills the water.
-     For sound, put entry.mp3 and flow.mp3 here and open /demo.html?sound (references/water-study.md
-     links the CC0 recordings the study used). -->
+     Silent by default. Open /demo.html?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -50,7 +49,7 @@
   if (new URLSearchParams(location.search).has('sound')) {
     let state = 'loading';
     sound = createWaterSound({
-      entry: 'entry.mp3', flow: 'flow.mp3',
+      entry: 'sounds/entry.mp3', flow: 'sounds/flow.mp3',
       onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
     });
     mute.hidden = false;

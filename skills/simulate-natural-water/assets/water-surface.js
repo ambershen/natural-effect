@@ -1,6 +1,6 @@
 // Interactive water seen from above, rendered with WebGL. No dependencies. MIT, from the Natural Effects study.
 //
-//   const sound = createWaterSound({ entry: 'entry.mp3', flow: 'flow.mp3' }); // optional
+//   const sound = createWaterSound({ entry: 'sounds/entry.mp3', flow: 'sounds/flow.mp3' }); // optional, CC0 files in sounds/
 //   const water = createWaterSurface(canvas, { sound });  // canvas sized by CSS
 //   const detach = attachPointer(water, canvas);          // mouse, touch, pen
 //   water.setView(image);                                 // the floor, or a reflection; optional

@@ -1,6 +1,6 @@
 // Interactive thin ice over water on a 2D canvas. No dependencies. MIT, from the Natural Effects study.
 //
-//   const sound = createIceSound({ rub: 'rub.mp3', cracks: ['a.mp3', 'b.mp3'] }); // optional
+//   const sound = createIceSound({ rub: 'sounds/rub.mp3', cracks: ['sounds/crack-1.mp3', 'sounds/crack-2.mp3'] }); // optional, CC0 files in sounds/
 //   const ice = createIceSurface(canvas, { sound });   // canvas sized by CSS
 //   const detach = attachPointer(ice, canvas);         // mouse, touch, pen
 //   ice.set({ frost: 0.8, thickness: 0.2 });           // or ice.set(ICE_LOOKS.blackIce)

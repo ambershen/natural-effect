@@ -1,4 +1,4 @@
-// Generated stand-ins for what lies behind the glass or under the water. Replace them with photos.
+// What lies behind the glass or under the water: generated stand-ins, and one painting. Replace them with photos.
 
 /** A night street, for fogged glass. */
 export function street() {
@@ -73,3 +73,16 @@ export function mountains() {
   }
   return c;
 }
+
+/** Claude Monet, Water Lilies (public domain), for the water floor. Loads once, starting now. */
+let lilies;
+export function waterLilies() {
+  if (!lilies) {
+    const img = new Image();
+    img.src = new URL('./water-lilies.jpg', import.meta.url).href;
+    lilies = img.decode().then(() => img);
+    lilies.image = img;
+  }
+  return lilies;
+}
+waterLilies();

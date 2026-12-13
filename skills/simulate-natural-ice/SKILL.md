@@ -14,7 +14,7 @@ For a web page, start from [assets/ice-surface.js](assets/ice-surface.js), a dep
 ```js
 import { createIceSurface, createIceSound, attachPointer } from './ice-surface.js';
 
-const sound = createIceSound({ rub: 'rub.mp3', cracks: ['crack-1.mp3', 'crack-2.mp3'] }); // optional
+const sound = createIceSound({ rub: 'sounds/rub.mp3', cracks: ['sounds/crack-1.mp3', 'sounds/crack-2.mp3'] }); // optional
 const ice = createIceSurface(canvas, { sound });   // CSS sets the canvas size
 attachPointer(ice, canvas);
 ```
@@ -22,7 +22,7 @@ attachPointer(ice, canvas);
 1. Set the look with `frost` and `thickness` (below). `set()` changes them live and keeps the damage.
 2. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels builds load, so a slightly shaky tracked hand still works.
 3. Offer a visible way to refreeze that calls `reset()`.
-4. For sound, download the recordings linked in the [study notes](references/ice-study.md#sound-provenance-and-scheduling) or use other licensed takes; none are bundled. Use `onState` to show mute and retry.
+4. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy them next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
 5. Check a slow word, a long hold, release, and refreeze.
 
 In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, moving view through the ice, or pieces breaking free.

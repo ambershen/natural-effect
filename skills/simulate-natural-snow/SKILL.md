@@ -15,8 +15,8 @@ For a web page, start from [assets/snow-surface.js](assets/snow-surface.js), a d
 import { createSnowSurface, createSnowSound, attachPointer } from './snow-surface.js';
 
 const sound = createSnowSound({                      // optional
-  swish: { url: 'swish.mp3', from: 4, to: 30 },
-  crunch: { url: 'crunch.mp3', from: 6.2, to: 40 },
+  swish: { url: 'sounds/swish.mp3', from: 4, to: 30 },
+  crunch: { url: 'sounds/crunch.mp3', from: 6.2, to: 40 },
 });
 const snow = createSnowSurface(canvas, { sound });   // CSS sets the canvas size
 attachPointer(snow, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
@@ -25,7 +25,7 @@ attachPointer(snow, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
 1. Set the look with `softness` and `snowfall` (below). `set()` changes them live and keeps the prints.
 2. Touch screens have no Shift key, so offer a button for a palm-sized brush.
 3. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels presses deeper, so a slightly shaky tracked hand still works. `stats.load` runs from 0 to 1 if the piece should show how far a press has gone.
-4. For sound, download the recordings linked in the [simulation notes](references/snow-simulation.md#sound) or use other licensed takes; none are bundled. Use `onState` to show mute and retry.
+4. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy them next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
 5. Check a trace, a long hold, and snowfall covering both.
 
 In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, and snowfall restores the surface rather than piling up on it.

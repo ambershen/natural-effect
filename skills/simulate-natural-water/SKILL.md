@@ -14,7 +14,7 @@ For a web page, start from [assets/water-surface.js](assets/water-surface.js), a
 ```js
 import { createWaterSurface, createWaterSound, attachPointer } from './water-surface.js';
 
-const sound = createWaterSound({ entry: 'entry.mp3', flow: 'flow.mp3' }); // optional
+const sound = createWaterSound({ entry: 'sounds/entry.mp3', flow: 'sounds/flow.mp3' }); // optional
 const water = createWaterSurface(canvas, { sound });   // CSS sets the canvas size
 water.setView(image);                                  // a loaded image, a playing video, or a canvas
 attachPointer(water, canvas);
@@ -24,7 +24,7 @@ attachPointer(water, canvas);
 2. Set the look with `chop` and `depth` (below). `set()` changes them live while the waves carry on.
 3. For a mirror, call `setView(video, { mirror: true })` and convert unmirrored 0–1 hand landmarks with `toSurface(x, y)`.
 4. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas, or `drop(x, y)` for rain or a beat. For a wall or projection, raise `scale`.
-5. For sound, download the recordings linked in the [study notes](references/water-study.md#sound) or use other licensed takes; none are bundled. Use `onState` to show mute and retry.
+5. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy them next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
 6. Watch it untouched for a minute, then check a tap, a fast stroke, a curl, and the calm afterwards.
 
 Images from other sites need CORS permission, or the browser refuses them in WebGL. In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, flowing currents, shorelines, or floating objects.

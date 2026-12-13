@@ -14,7 +14,7 @@ For a web page, start from [assets/sand-surface.js](assets/sand-surface.js), a d
 ```js
 import { createSandSurface, createSandSound, attachPointer } from './sand-surface.js';
 
-const sound = createSandSound({ url: 'pour.mp3', from: 8, to: 15 }); // optional
+const sound = createSandSound({ url: 'sounds/pour.mp3', from: 8, to: 15 }); // optional
 const sand = createSandSurface(canvas, { sound });   // CSS sets the canvas size
 attachPointer(sand, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
 ```
@@ -22,7 +22,7 @@ attachPointer(sand, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
 1. Set the look with `moisture` and `relief` (below). `set()` changes them live and keeps the drawing.
 2. Touch screens have no Shift key, so offer a button for a palm-sized brush.
 3. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels sinks deeper, so a slightly shaky tracked hand still works.
-4. For sound, download the recording linked in the [study notes](references/sand-study.md#reference-provenance) or use another licensed take; none is bundled. Use `onState` to show mute and retry.
+4. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy it next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
 5. Check a whole drawing, a long hold, and the surface after `reset()`.
 
 In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, wind, or sand building up over time.

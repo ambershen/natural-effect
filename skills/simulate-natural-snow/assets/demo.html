@@ -1,8 +1,7 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
      open /demo.html. Drag to trace, hold to press deeper, Palm or Shift for a broad sweep, R for fresh snow.
-     For sound, put swish.mp3 and crunch.mp3 here and open /demo.html?sound
-     (references/snow-simulation.md links the CC0 recordings the study used). -->
+     Silent by default. Open /demo.html?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,7 +38,7 @@
   if (new URLSearchParams(location.search).has('sound')) {
     let state = 'loading';
     sound = createSnowSound({
-      swish: { url: 'swish.mp3', from: 4, to: 30 }, crunch: { url: 'crunch.mp3', from: 6.2, to: 40 }, // steady stretches
+      swish: { url: 'sounds/swish.mp3', from: 4, to: 30 }, crunch: { url: 'sounds/crunch.mp3', from: 6.2, to: 40 }, // steady stretches
       onState(next) { state = next; mute.textContent = { muted: 'Unmute', error: 'Retry sound' }[next] ?? 'Mute'; },
     });
     mute.hidden = false;

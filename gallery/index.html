@@ -9,7 +9,7 @@
 <meta property="og:title" content="Natural Effects gallery">
 <meta property="og:description" content="Touch water, ice, fog, sand and snow, then copy the request that makes each one.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://naturaleffects.vercel.app/media/social.jpg">
+<meta property="og:image" content="https://naturaleffects.vercel.app/media/social.jpg?v=2">
 <meta name="twitter:card" content="summary_large_image">
 <style>
   /* Same paper, ink and serif as naturaleffects.vercel.app. */
@@ -26,6 +26,9 @@
   #stage canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair }
   #stage p { position: absolute; left: 20px; bottom: 18px; margin: 0; padding: 8px 14px; border-radius: 99px; background: #f3f2eeeb; font: 14px var(--sans); pointer-events: none; transition: opacity .8s }
   #stage p.quiet { opacity: 0 }
+  #sound { position: absolute; top: 16px; right: 16px; z-index: 1; min-height: 36px; background: #f3f2eeeb; border-color: transparent }
+  #sound[aria-pressed=true] { background: var(--ink); color: var(--paper) }
+  #sound:disabled { opacity: .55; cursor: default }
   #panel { display: flex; flex-direction: column; gap: 22px; overflow-y: auto; padding: 8px 24px 28px }
   h1 { margin: 0; font: 400 40px/1.05 var(--serif); letter-spacing: -.02em }
   h2 { margin: 0 0 8px; font: 600 14px var(--sans) }
@@ -63,7 +66,7 @@
   <a class="mark" href="https://naturaleffects.vercel.app/">Natural Effects</a>
   <nav><a href="https://naturaleffects.vercel.app/">The artwork</a><a href="https://github.com/ambershen/natural-effect">GitHub</a></nav>
 </header>
-<div id="stage"><p id="hint"></p></div>
+<div id="stage"><p id="hint"></p><button type="button" id="sound" aria-pressed="false">Sound off</button></div>
 <main id="panel">
   <div id="materials" class="row" role="group" aria-label="Material"></div>
   <div><h1 id="name"></h1><p class="place">Inspired by <span id="place"></span></p></div>
@@ -80,7 +83,7 @@
     <code id="install">/plugin install natural-effects --marketplace ambershen/natural-effect</code>
     <p class="row note"><button type="button" data-copy="install">Copy for Claude Code</button></p>
     <p class="note">For Claude Code 2.1.275 or later. <a href="https://github.com/ambershen/natural-effect#install">Other ways to install</a></p>
-    <p class="note">This gallery runs the starter code that comes with each skill. An agent builds on it, so your result will differ. It is silent here; each skill links to free recordings.</p>
+    <p class="note">This gallery runs the starter code that comes with each skill. An agent builds on it, so your result will differ. Sound is off by default; the recordings that come with the skills are free (CC0).</p>
   </section>
 </main>
 <script type="module">
@@ -89,6 +92,33 @@
   const $ = id => document.getElementById(id), stage = $('stage'), hint = $('hint');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let material, look, values, surface, canvas, detach, broad = false, demo = 0;
+  let soundOn = false, sound = null;
+  const soundButton = $('sound');
+  /** Sound is off until asked for. Each material plays the recordings bundled with its skill. */
+  function startSound() {
+    if (!soundOn || !material.sound || sound) return;
+    sound = material.sound(file => `../skills/${material.skill}/assets/sounds/${file}`, state => {
+      if (state === 'error') soundButton.textContent = 'Sound failed, retry';
+    });
+    sound.unlock(); // inside the click, before anything is awaited
+    surface.set({ sound });
+  }
+  function stopSound() {
+    surface?.set({ sound: null });
+    sound?.destroy(); sound = null;
+  }
+  function showSound() {
+    soundButton.disabled = !material.sound;
+    soundButton.setAttribute('aria-pressed', soundOn && !!material.sound);
+    soundButton.textContent = !material.sound ? `${material.name} is silent` : soundOn ? 'Sound on' : 'Sound off';
+  }
+  soundButton.onclick = () => {
+    if (sound && soundButton.textContent.startsWith('Sound failed')) { sound.unlock(); showSound(); return; }
+    soundOn = !soundOn;
+    if (soundOn) startSound(); else stopSound();
+    showSound();
+    $('request').textContent = requestFor(material, look, values, { sound: soundOn });
+  };
 
   function button(text, pressed, onclick) {
     const b = document.createElement('button');
@@ -122,7 +152,7 @@
   function open(nextMaterial, nextLook) {
     stopDemo();
     if (nextMaterial !== material) {
-      detach?.(); surface?.destroy();
+      stopSound(); detach?.(); surface?.destroy();
       canvas?.getContext('webgl')?.getExtension('WEBGL_lose_context')?.loseContext(); // browsers allow only a few at once
       canvas?.remove();
       material = nextMaterial; broad = false;
@@ -133,6 +163,7 @@
       canvas.addEventListener('pointerdown', () => { stopDemo(); hint.classList.add('quiet'); });
       detach = material.attach(surface, canvas, e => broad || e.shiftKey ? material.tool?.begin ?? {} : {});
       hint.textContent = material.hint; hint.classList.remove('quiet');
+      startSound();
     } else surface.reset();
     look = nextLook;
     values = Object.fromEntries(material.controls.map(([key]) => [key, look.values[key]]));
@@ -157,7 +188,7 @@
       input.oninput = () => {
         values[key] = input.valueAsNumber; output.textContent = values[key].toFixed(2);
         surface.set({ [key]: values[key] });
-        $('request').textContent = requestFor(material, look, values);
+        $('request').textContent = requestFor(material, look, values, { sound: soundOn });
       };
       label.append(b, output, input, from, to);
       return label;
@@ -165,7 +196,8 @@
     const tools = [button(material.reset, null, () => { stopDemo(); surface.reset(); })];
     if (material.tool) tools.unshift(button(material.tool.label, broad, e => { broad = !broad; e.currentTarget.setAttribute('aria-pressed', broad); }));
     $('tools').replaceChildren(...tools);
-    $('request').textContent = requestFor(material, look, values);
+    showSound();
+    $('request').textContent = requestFor(material, look, values, { sound: soundOn });
   }
 
   for (const b of document.querySelectorAll('[data-copy]')) {
