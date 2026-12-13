@@ -1,12 +1,16 @@
-// Interactive thin ice over water on a 2D canvas. No dependencies. MIT, from the Natural Effects study.
+// Interactive thin ice laid over an existing interface, on a 2D canvas. No dependencies. MIT, from
+// the Natural Effects study.
 //
+//   // CSS: canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
 //   const sound = createIceSound({ rub: 'sounds/rub.mp3', cracks: ['sounds/crack-1.mp3', 'sounds/crack-2.mp3'] }); // optional, CC0 files in sounds/
 //   const ice = createIceSurface(canvas, { sound });   // canvas sized by CSS
-//   const detach = attachPointer(ice, canvas);         // mouse, touch, pen
+//   const detach = attachPointer(ice, canvas, undefined, { target: window }); // the page stays clickable
 //   ice.set({ frost: 0.8, thickness: 0.2 });           // or ice.set(ICE_LOOKS.blackIce)
 //
-// Glide and rub to thin the frost, hold still to load and crack the ice. All coordinates are
-// CSS pixels relative to the canvas. This is an artistic response, not an elasticity solver.
+// The canvas is transparent: frost is a pale sheet plus a CSS backdrop blur of the page under it.
+// Glide and rub to thin the frost toward clear ice, hold still to load and crack it; opened cracks
+// and flooded plates show the page sharp. All coordinates are CSS pixels relative to the canvas.
+// This is an artistic response, not an elasticity solver.
 
 // Points on the same material, not separate modes: blend between them freely.
 export const ICE_LOOKS = {
@@ -19,6 +23,8 @@ const ICE_DEFAULTS = {
   frost: 0.5,        // 0..1 surface cover: 0 is clear dark ice, 1 is white rime
   thickness: 0.5,    // 0..1 resistance: 0 breaks almost at once and widely, 1 only hairlines
   refrost: 30,       // seconds for rubbed frost to return halfway
+  blur: 1,           // scale of the backdrop blur under the frost; 0 leaves the page unblurred
+  alone: false,      // true: the original opaque ice over dark water, for showing it with nothing under it
   sound: null,       // createIceSound(...) or any object with the same methods
   maxDpr: 1.5,
   seed: 1,           // texture, plates and cracks, so runs can be compared
@@ -73,7 +79,10 @@ export function createIceSurface(canvas, options = {}) {
   const rand = (a, b) => a + random() * (b - a);
   const deep = makeLayer(), frost = makeLayer(), rime = makeLayer(), texture = makeLayer();
   const damage = makeLayer(), sheet = makeLayer(); // finished cracks; the whole still surface
-  const mask = makeLayer(), reveal = makeLayer(), water = makeLayer();
+  const holes = makeLayer(), damageHoles = makeLayer(); // where the ice is open: live, finished
+  const mask = makeLayer(), veil = makeLayer(); // worn frost; CSS mask for the backdrop blur
+  const reveal = makeLayer(), water = makeLayer(); // alone: underwater light through worn frost
+  const { alone } = settings; // fixed at creation: it changes how every layer is drawn
 
   let w = 1, h = 1, dpr = 1, fieldW = 0, fieldH = 0, raf = 0, destroyed = false;
   let edges = [], cells = [], squeeze = null, last = settings.clock();
@@ -84,11 +93,13 @@ export function createIceSurface(canvas, options = {}) {
   function drawTextures() {
     for (const { c } of [deep, frost, rime, texture]) { c.width = w; c.height = h; }
     const area = w * h;
-    // Clear ice: dark water, with clouds and bubbles suspended at different depths.
+    // Clear ice: a faint cold tint over the page (alone: dark water), with clouds and bubbles
+    // suspended at different depths.
     let g = deep.g, fill = g.createLinearGradient(0, 0, w, h);
-    fill.addColorStop(0, '#39423f'); fill.addColorStop(0.5, '#222a28'); fill.addColorStop(1, '#333c39');
+    const tint = alone ? ['', '', ''] : ['1a', '26', '1a'];
+    fill.addColorStop(0, '#39423f' + tint[0]); fill.addColorStop(0.5, '#222a28' + tint[1]); fill.addColorStop(1, '#333c39' + tint[2]);
     g.fillStyle = fill; g.fillRect(0, 0, w, h);
-    clouds(g, 24, i => i % 4 ? [150, 164, 157, 0.1] : [10, 14, 13, 0.22]);
+    clouds(g, 24, i => i % 4 ? [150, 164, 157, 0.1] : [10, 14, 13, alone ? 0.22 : 0.1]);
     for (let i = 0; i < area / 2600; i++) {
       const x = rand(0, w), y = rand(0, h), r = rand(0.5, 1) ** 3 * 6, pale = rand(0.06, 0.3);
       g.beginPath(); g.ellipse(x, y, r, r * 0.7, -0.4, 0, Math.PI * 2);
@@ -163,12 +174,20 @@ export function createIceSurface(canvas, options = {}) {
   }
   function blendTexture() {
     const g = texture.g, amount = clamp01(settings.frost);
-    g.globalAlpha = 1; g.drawImage(deep.c, 0, 0);
-    g.globalAlpha = through(amount, [0, 1, 1]); g.drawImage(frost.c, 0, 0);
+    g.globalAlpha = 1; if (!alone) g.clearRect(0, 0, w, h);
+    g.drawImage(deep.c, 0, 0);
+    // Frost is a pale veil, never a solid sheet: the blurred page always reads through it.
+    g.globalAlpha = through(amount, alone ? [0, 1, 1] : [0, 0.5, 0.8]); g.drawImage(frost.c, 0, 0);
     g.globalAlpha = through(amount, [0, 0, 0.3]); g.fillStyle = '#f6f8f6'; g.fillRect(0, 0, w, h);
     g.globalAlpha = through(amount, [0, 0, 1]); g.drawImage(rime.c, 0, 0);
     g.globalAlpha = 1;
-    sheetDirty = true;
+    // The blur goes from almost none on clear ice to heavy under rime.
+    if (blurOn()) {
+      layers ??= makeLayers();
+      const blur = `blur(${(settings.blur * through(amount, [0.3, 4, 9])).toFixed(2)}px)`;
+      for (const el of layers) el.style.backdropFilter = el.style.webkitBackdropFilter = blur;
+    } else removeLayers();
+    sheetDirty = veilDirty = true;
   }
 
   // --- Plates and cracks ---------------------------------------------------
@@ -207,6 +226,8 @@ export function createIceSurface(canvas, options = {}) {
     });
     damage.c.width = Math.round(fieldW * dpr); damage.c.height = Math.round(fieldH * dpr);
     damage.g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    damageHoles.c.width = damage.c.width; damageHoles.c.height = damage.c.height;
+    damageHoles.g.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const p of contacts.values()) p.crack = null;
     sheetDirty = true;
   }
@@ -257,16 +278,17 @@ export function createIceSurface(canvas, options = {}) {
   }
   // A finished crack moves into one bitmap, so any amount of damage costs the same to draw.
   function bake(p) {
-    if (p.crack) drawCrack(damage.g, p.crack);
+    if (p.crack) drawCrack(damage.g, p.crack, damageHoles.g);
     p.crack = null; sheetDirty = true;
   }
-  function drawCrack(g, crack) {
+  function drawCrack(g, crack, cut = holes.g) {
     const strength = Math.min(1, crack.amount * 0.4);
-    for (const ray of crack.rays) if (ray.progress > 0) seam(g, ray.points, ray.width, strength, ray.progress);
+    for (const ray of crack.rays) if (ray.progress > 0) seam(g, ray.points, ray.width, strength, ray.progress, cut);
   }
   // Wide pale lip, dark gap, thin bright rim on the lit side. Each is one filled ribbon:
   // separate translucent strokes overlap at every joint and make the crack look beaded.
-  function seam(g, points, width, strength, progress = points.length - 1) {
+  // An opened crack also goes right through: a thin line on `cut`, which drawSheet removes.
+  function seam(g, points, width, strength, progress = points.length - 1, cut = holes.g) {
     const whole = Math.floor(progress), path = points.slice(0, whole + 1);
     const growing = whole < points.length - 1;
     if (growing && progress > whole) path.push(mix(points[whole], points[whole + 1], progress - whole));
@@ -280,48 +302,145 @@ export function createIceSurface(canvas, options = {}) {
         taper: points.tapered ? Math.min(1, (path.length - 1 - i) / 4 + 0.12) : 1, // cracks end in a hairline
       };
     });
-    const ribbon = (style, size, shift = 0) => {
+    const ribbon = (colour, size, shift = 0, to = g) => {
       const side = (sign, list) => list.forEach(v => {
         const half = sign * size(v.varied) * v.taper / 2;
-        g.lineTo(v.p.x - shift * 0.8 + v.nx * half, v.p.y - shift + v.ny * half);
+        to.lineTo(v.p.x - shift * 0.8 + v.nx * half, v.p.y - shift + v.ny * half);
       });
-      g.beginPath(); side(1, spine); side(-1, [...spine].reverse()); g.closePath();
-      g.fillStyle = style; g.fill();
+      to.beginPath(); side(1, spine); side(-1, [...spine].reverse()); to.closePath();
+      to.fillStyle = colour; to.fill();
     };
-    const pale = through(clamp01(settings.frost), [0.6, 1, 1]); // softer lines on dark ice
+    const pale = through(clamp01(settings.frost), [0.6, 1, 1]); // softer lines on clear ice
     ribbon(`rgba(245,247,241,${(0.12 + strength * 0.15) * pale})`, v => v * 4 + strength * 3);
     ribbon(`rgba(65,75,69,${0.16 + strength * 0.35})`, v => v + strength * 2);
+    // The opening stays thin, inside the dark gap: wide cut-outs read as cartoon gaps.
+    const opening = clamp01((strength - 0.15) * 2.2);
+    if (opening > 0 && !alone) ribbon(`rgba(0,0,0,${opening})`, v => Math.min(1.6, v * 0.35 + strength * 0.8), 0, cut);
     ribbon(`rgba(255,255,249,${(0.35 + strength * 0.45) * pale})`, v => Math.max(0.5, v * 0.6), 1);
   }
+  const slide = cell => [cell.sink * 0.3, cell.sink * 0.6]; // at most about 2 by 3.5 px
   function drawSheet(dt) {
     let moving = false;
     for (const edge of edges) {
       const gap = edge.target - edge.open;
       if (gap > 0.002) { edge.open += gap * (1 - Math.exp(-dt * 5)); moving = true; }
     }
-    const g = sheet.g;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const g = sheet.g, cut = holes.g;
+    for (const l of alone ? [g] : [g, cut]) {
+      l.setTransform(1, 0, 0, 1, 0, 0);
+      if (!alone) l.clearRect(0, 0, l.canvas.width, l.canvas.height); // alone: the texture is opaque
+      l.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     g.drawImage(texture.c, 0, 0, w, h);
-    const outline = points => { g.beginPath(); points.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.closePath(); };
+    const outline = (points, l = g) => { l.beginPath(); points.forEach((p, i) => i ? l.lineTo(p.x, p.y) : l.moveTo(p.x, p.y)); l.closePath(); };
     const dim = through(clamp01(settings.frost), [0.45, 1, 1]);
     for (const cell of cells) {
       const open = cell.edges.reduce((sum, edge) => sum + edge.open, 0) / cell.edges.length;
       const drop = Math.max(0, open - 0.35) * 9 - cell.sink;
       if (drop > 0.01) { cell.sink += drop * (1 - Math.exp(-dt * 3)); moving = true; }
-      g.save(); outline(cell.polygon);
+      if (alone) { sunkOverWater(g, cell, dim, outline); continue; }
+      outline(cell.polygon);
       g.fillStyle = `rgba(${cell.shade > 0.5 ? '255,255,252' : '63,70,66'},${(0.035 + cell.shade * 0.09) * dim})`; g.fill();
       if (cell.sink > 0.2) { // a settled plate slides slightly under its neighbours' edge
-        g.fillStyle = '#58605b'; g.fill();
-        g.translate(cell.sink * 0.45, cell.sink); outline(cell.polygon); g.clip();
-        g.drawImage(texture.c, -12, -12, w + 24, h + 24); // oversize, or the window edge shows a strip
-        g.fillStyle = '#ffffff0a'; g.fillRect(0, 0, w, h);
+        // That opens a thin lead of open water along one side, and water over it thins the frost.
+        cut.save(); outline(cell.polygon, cut); cut.clip(); cut.fillStyle = '#000'; cut.fill();
+        cut.translate(...slide(cell)); outline(cell.polygon, cut);
+        cut.globalCompositeOperation = 'destination-out';
+        cut.fillStyle = `rgba(0,0,0,${1 - Math.min(0.3, cell.sink * 0.05)})`; cut.fill();
+        cut.restore();
       }
-      g.restore();
     }
     for (const edge of edges) if (edge.cells > 1) seam(g, edge.points, edge.width, edge.open);
     g.drawImage(damage.c, 0, 0, fieldW, fieldH);
     for (const p of contacts.values()) if (p.crack) drawCrack(g, p.crack);
-    sheetDirty = moving;
+    if (alone) { sheetDirty = moving; return; } // nothing goes through opaque ice
+    // Everything open goes through the sheet in one pass.
+    g.globalCompositeOperation = 'destination-out';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(holes.c, 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.drawImage(damageHoles.c, 0, 0, fieldW, fieldH);
+    g.globalCompositeOperation = 'source-over';
+    for (const cell of cells) if (cell.sink > 0.2) { // a wet tint and a dark waterline on the moved plate
+      g.save(); g.translate(...slide(cell)); outline(cell.polygon);
+      g.fillStyle = `rgba(40,52,49,${Math.min(0.06, cell.sink * 0.015)})`; g.fill();
+      g.strokeStyle = '#2a332f59'; g.lineWidth = 0.8; g.stroke();
+      g.restore();
+    }
+    sheetDirty = moving; veilDirty = true;
+  }
+
+  // Alone, a settled plate slides slightly under its neighbours' edge over dark water.
+  function sunkOverWater(g, cell, dim, outline) {
+    g.save(); outline(cell.polygon);
+    g.fillStyle = `rgba(${cell.shade > 0.5 ? '255,255,252' : '63,70,66'},${(0.035 + cell.shade * 0.09) * dim})`; g.fill();
+    if (cell.sink > 0.2) {
+      g.fillStyle = '#58605b'; g.fill();
+      g.translate(cell.sink * 0.45, cell.sink); outline(cell.polygon); g.clip();
+      g.drawImage(texture.c, -12, -12, w + 24, h + 24); // oversize, or the window edge shows a strip
+      g.fillStyle = '#ffffff0a'; g.fillRect(0, 0, w, h);
+    }
+    g.restore();
+  }
+
+  // --- Backdrop blur -------------------------------------------------------
+  // Two layers the module puts just before the canvas blur the page with CSS backdrop-filter,
+  // each clipped by a mask image built from the open cracks and the worn frost, so those places
+  // show sharp. Chrome drops the blur for a frame whenever the mask of a visible backdrop-filter
+  // changes, which flickers. So the new mask goes on the hidden layer, shown two frames later.
+  let veilDirty = true, veilAt = -Infinity, veilBusy = false, layers = null, shown = 0;
+  const veilUrls = ['', ''];
+  const blurOn = () => !alone && settings.blur > 0;
+  const wearClear = () => through(clamp01(settings.frost), [0.5, 0.7, 0.75]); // never a clear hole
+  function makeLayers() {
+    const made = [0, 1].map(i => {
+      const el = document.createElement('div');
+      el.setAttribute('aria-hidden', 'true');
+      Object.assign(el.style, { pointerEvents: 'none', opacity: i ? '0' : '1', maskSize: '100% 100%', webkitMaskSize: '100% 100%', maskRepeat: 'no-repeat', webkitMaskRepeat: 'no-repeat' });
+      canvas.parentNode?.insertBefore(el, canvas);
+      return el;
+    });
+    shown = 0;
+    placeLayers(made);
+    return made;
+  }
+  // The layers cover the same box as the canvas, in the same stacking order.
+  function placeLayers(list = layers) {
+    if (!list) return;
+    const css = getComputedStyle(canvas), fixed = css.position === 'fixed';
+    const box = fixed ? canvas.getBoundingClientRect() : { left: canvas.offsetLeft, top: canvas.offsetTop };
+    for (const el of list) Object.assign(el.style, {
+      position: fixed ? 'fixed' : 'absolute', left: `${box.left}px`, top: `${box.top}px`,
+      width: `${w}px`, height: `${h}px`, zIndex: css.zIndex === 'auto' ? '' : css.zIndex,
+    });
+  }
+  function removeLayers() {
+    if (!layers) return;
+    for (const el of layers) el.remove();
+    for (const url of veilUrls) if (url) URL.revokeObjectURL(url);
+    layers = null; veilUrls.fill('');
+  }
+  const twoFrames = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+  function drawVeil(now) {
+    if (!blurOn() || !layers || veilBusy || now - veilAt < 80) return;
+    if (!veilDirty && !(hasWear(now) && now - veilAt > 250)) return; // refrosting re-blurs slowly
+    veilDirty = false; veilAt = now; veilBusy = true;
+    const g = veil.g;
+    g.globalCompositeOperation = 'copy'; g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'destination-out';
+    g.drawImage(holes.c, 0, 0, w, h); g.drawImage(damageHoles.c, 0, 0, fieldW, fieldH);
+    if (hasWear(now)) { g.globalAlpha = wearClear(); g.drawImage(mask.c, 0, 0, cw * CELL, ch * CELL); g.globalAlpha = 1; }
+    g.globalCompositeOperation = 'source-over';
+    veil.c.toBlob(async blob => {
+      const list = layers, hidden = 1 - shown;
+      if (destroyed || !blob || !list) { veilBusy = false; return; }
+      // Never change the mask of the visible layer: set it on the hidden one, then swap.
+      if (veilUrls[hidden]) URL.revokeObjectURL(veilUrls[hidden]);
+      veilUrls[hidden] = URL.createObjectURL(blob);
+      list[hidden].style.maskImage = list[hidden].style.webkitMaskImage = `url(${veilUrls[hidden]})`;
+      await twoFrames();
+      veilBusy = false;
+      if (list !== layers) return; // removed meanwhile
+      list[hidden].style.opacity = '1'; list[shown].style.opacity = '0'; shown = hidden;
+    });
   }
 
   // --- Friction writing ----------------------------------------------------
@@ -359,6 +478,7 @@ export function createIceSurface(canvas, options = {}) {
     rubbedAt = now; lastMask = -Infinity;
   }
   const hasWear = now => now - rubbedAt < settings.refrost * 9000; // under 1/500 left after that
+  // Worn frost thins toward clear ice: less veil and less blur, through a feathered mask.
   function drawWriting(now) {
     if (!hasWear(now)) return;
     if (now - lastMask > 100) {
@@ -367,7 +487,14 @@ export function createIceSurface(canvas, options = {}) {
       mask.g.putImageData(pixels, 0, 0);
       lastMask = now;
     }
-    // Muted light moving under the ice shows only where the frost has worn thin.
+    if (alone) return underwaterLight(now);
+    ctx.globalCompositeOperation = 'destination-out'; ctx.globalAlpha = wearClear();
+    ctx.drawImage(mask.c, 0, 0, cw * CELL, ch * CELL);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  }
+
+  // Alone: muted light moving under the ice shows only where the frost has worn thin.
+  function underwaterLight(now) {
     const a = water.g, ww = water.c.width, wh = water.c.height;
     const fill = a.createLinearGradient(0, 0, ww, wh);
     fill.addColorStop(0, '#82918a'); fill.addColorStop(0.55, '#65776e'); fill.addColorStop(1, '#9ba69e');
@@ -441,9 +568,11 @@ export function createIceSurface(canvas, options = {}) {
     sound?.tick(now);
     if (sheetDirty) drawSheet(dt); // a still surface reuses the last drawing
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!alone) ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(sheet.c, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawWriting(now);
+    drawVeil(now);
     // A slick, slightly lagging film under each finger.
     for (const p of contacts.values()) {
       const r = 24 + p.load * 3;
@@ -468,15 +597,17 @@ export function createIceSurface(canvas, options = {}) {
     endAll();
     const sharpness = nd !== dpr;
     w = nw; h = nh; dpr = nd;
-    for (const { c } of [{ c: canvas }, sheet]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    for (const { c } of [{ c: canvas }, sheet, holes]) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
     cw = Math.ceil(w / CELL); ch = Math.ceil(h / CELL);
     for (const { c } of [mask, reveal]) { c.width = cw; c.height = ch; }
     water.c.width = Math.ceil(cw / 4); water.c.height = Math.ceil(ch / 4);
+    veil.c.width = w; veil.c.height = h; veilDirty = true;
     worn = new Float32Array(cw * ch); pixels = mask.g.createImageData(cw, ch); rubbedAt = -Infinity;
     drawTextures();
     // Plates are laid a little taller than the window, so a phone's address bar collapsing keeps
     // the cracks. Rotating or a large resize lays a fresh sheet.
     if (sharpness || w !== fieldW || h > fieldH || h < fieldH * 0.6) { fieldW = w; fieldH = Math.ceil(h * 1.15); freeze(); }
+    placeLayers();
     step();
   }
   const observer = new ResizeObserver(resize);
@@ -498,7 +629,7 @@ export function createIceSurface(canvas, options = {}) {
       blendTexture();
     },
     /** Refreeze: a new sheet with no cracks or writing. */
-    reset() { endAll(); settings.sound?.quiet(); worn.fill(0); rubbedAt = -Infinity; freeze(); },
+    reset() { endAll(); settings.sound?.quiet(); worn.fill(0); rubbedAt = -Infinity; freeze(); veilDirty = true; },
     get stats() {
       const now = settings.clock(), k = decay(now);
       return {
@@ -515,35 +646,46 @@ export function createIceSurface(canvas, options = {}) {
       removeEventListener('blur', rest);
       document.removeEventListener('visibilitychange', onHidden);
       settings.sound?.quiet();
+      removeLayers();
     },
   };
 }
 
-/** Mouse, touch and pen input. Only a pen reports real pressure; touch uses how long it holds. */
-export function attachPointer(ice, canvas) {
+/**
+ * Mouse, touch and pen input. Only a pen reports real pressure; touch uses how long it holds.
+ * Overlay use: give the canvas pointer-events: none and pass { target: window } (or the element
+ * under the ice). Listeners are then passive and nothing is captured or prevented, so clicks,
+ * focus and scrolling still reach the interface, while a drag rubs and a hold cracks.
+ */
+export function attachPointer(ice, canvas, choose = () => ({}), { target } = {}) {
+  const source = target || canvas, over = source !== canvas;
   const previousTouchAction = canvas.style.touchAction;
-  canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
-  const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  const force = e => ({ pressure: e.pointerType === 'pen' ? e.pressure : 0 });
+  if (!over) canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
+  const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top, b]; };
+  const force = e => ({ pressure: e.pointerType === 'pen' ? e.pressure : 0, ...choose(e) });
   const down = e => {
     if (e.button > 0) return;
-    e.preventDefault();
+    const [x, y, b] = at(e);
+    if (over && (x < 0 || y < 0 || x > b.width || y > b.height)) return; // not over the ice
+    if (!over) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
     ice.sound?.unlock(); // must run inside the gesture, before anything is awaited
-    canvas.setPointerCapture(e.pointerId);
-    ice.begin(e.pointerId, ...at(e), force(e));
+    ice.begin(e.pointerId, x, y, force(e));
   };
   const move = e => {
     // One move per event: speed needs the real time between events, not between samples.
-    ice.move(e.pointerId, ...at(e), force(e));
+    const [x, y] = at(e);
+    ice.move(e.pointerId, x, y, force(e));
   };
   const up = e => {
     if (e.type === 'pointerup') ice.sound?.unlock(); // some phones only allow it on release
     ice.end(e.pointerId);
   };
-  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
-  for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up };
+  if (!over) handlers.lostpointercapture = up;
+  const listen = over ? { passive: true } : undefined;
+  for (const [type, fn] of Object.entries(handlers)) source.addEventListener(type, fn, listen);
   return () => {
-    for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
+    for (const [type, fn] of Object.entries(handlers)) source.removeEventListener(type, fn, listen);
     canvas.style.touchAction = previousTouchAction;
   };
 }

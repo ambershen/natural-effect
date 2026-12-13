@@ -1,24 +1,67 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
-     open /demo.html. Drag to write, hold Shift or press Wipe to use a palm, R to fog over. -->
+     open /demo.html. The fog sits over an ordinary page, which keeps working underneath.
+     Drag to write, hold Shift or press Wipe to use a palm, R to fog over. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fogged window</title>
+<title>Fog over a page</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #20242c }
-  canvas { display: block; width: 100%; height: 100% }
-  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+  html, body, #app { margin: 0; height: 100%; overflow: hidden }
+  body { background: #f4f5f2; color: #1d2126; font: 16px/1.5 system-ui; user-select: none }
+
+  /* A stand-in for the interface you already have. */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 32px;
+    background: #fff; border-bottom: 1px solid #e2e4df }
+  header strong { font-size: 18px }
+  header nav { display: flex; gap: 22px; color: #5b6168 }
+  main { display: grid; place-items: center; padding: 64px 24px }
+  .card { width: min(520px, 100%); padding: 32px; border-radius: 18px; background: #fff;
+    box-shadow: 0 1px 2px #0000000f, 0 12px 32px #0000000f }
+  .card h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2 }
+  .card p { margin: 0 0 20px; color: #4a5057 }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+  .card input { flex: 1; min-width: 160px; padding: 10px 12px; border: 1px solid #cfd3cc; border-radius: 10px; font: inherit; user-select: text }
+  .card button { padding: 10px 16px; border: 0; border-radius: 10px; font: inherit; cursor: pointer }
+  #more { background: #1f6f5c; color: #fff }
+  #less { background: #e7ebe5; color: #1d2126 }
+  #count { margin-top: 16px; color: #5b6168 }
+
+  /* The fog: over everything, but every click goes to the page. */
+  #fog { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10 }
+
+  /* The demo's own controls stay above the glass. */
+  form { position: fixed; left: 50%; bottom: 16px; z-index: 20; transform: translateX(-50%); display: flex; flex-wrap: wrap;
     justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; max-width: calc(100% - 24px);
     padding: 10px 16px; border-radius: 16px; background: #12151bd9; color: #fff; font: 14px system-ui }
-  label { display: flex; align-items: center; gap: 8px }
-  input { width: 110px; accent-color: #ffcf7a }
-  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
-  button[aria-pressed=true] { background: #ffcf7a; color: #20242c }
+  form label { display: flex; align-items: center; gap: 8px }
+  form input { width: 110px; accent-color: #ffcf7a }
+  form button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  form button[aria-pressed=true] { background: #ffcf7a; color: #20242c }
 </style>
-<canvas id="window" aria-label="Fogged window. Drag to draw."></canvas>
+
+<div id="app">
+<header>
+  <strong>Greenhouse</strong>
+  <nav><span>Plants</span><span>Watering</span><span>Settings</span></nav>
+</header>
+<main>
+  <section class="card">
+    <h1>Morning check</h1>
+    <p>The glass fogs up overnight. Wipe a patch to read the gauges, or write a note on the pane; it will mist over again in a little while.</p>
+    <div class="row">
+      <input id="note" placeholder="Add a note">
+      <button type="button" id="less">Less</button>
+      <button type="button" id="more">More</button>
+    </div>
+    <div id="count">Watered 0 times today</div>
+  </section>
+</main>
+</div>
+
+<canvas id="fog" aria-hidden="true"></canvas>
 <form>
-  <button type="button" data-look="cityGlow">City glow</button>
+  <button type="button" data-look="daylight">Daylight</button>
   <button type="button" data-look="heavyMist">Heavy mist</button>
   <label>Mist <input id="mist" type="range" min="0" max="1" step=".01"></label>
   <label>Glow <input id="glow" type="range" min="0" max="1" step=".01"></label>
@@ -27,55 +70,32 @@
 <script type="module">
   import { createFogSurface, attachPointer, FOG_LOOKS } from './fog-surface.js';
 
-  // A stand-in night street. Replace it with a photo or a camera stream.
-  function street() {
-    const c = document.createElement('canvas'), g = c.getContext('2d');
-    c.width = 1600; c.height = 1000;
-    const sky = g.createLinearGradient(0, 0, 0, 640);
-    sky.addColorStop(0, '#0b1430'); sky.addColorStop(1, '#4a3550');
-    g.fillStyle = sky; g.fillRect(0, 0, 1600, 640);
-    let n = 7;
-    const rand = () => (n = (n * 16807) % 2147483647) / 2147483647;
-    const lamps = ['#ffcf7a', '#ffe3b0', '#ffb45c', '#a9cdf0'];
-    for (let x = 0; x < 1600;) {
-      const width = 90 + rand() * 110, top = 90 + rand() * 250 + 190 * (1 - Math.abs(x - 800) / 800);
-      g.fillStyle = '#131722'; g.fillRect(x, top, width - 6, 640 - top);
-      for (let y = top + 18; y < 590; y += 34) for (let k = x + 12; k < x + width - 26; k += 26) {
-        if (rand() < 0.6) continue;
-        g.fillStyle = lamps[Math.floor(rand() * 4)]; g.fillRect(k, y, 14, 20);
-      }
-      x += width;
-    }
-    g.fillStyle = '#0d1017'; g.fillRect(0, 640, 1600, 360);
-    const lights = [[180, 600, '#ff4f7b'], [430, 590, '#ffcf7a'], [700, 610, '#59d3ff'], [960, 600, '#ffe3b0'], [1210, 590, '#ff8d5c'], [1440, 605, '#c28bff']];
-    for (const [x, y, colour] of lights) {
-      g.fillStyle = colour;
-      g.beginPath(); g.arc(x, y, 30, 0, Math.PI * 2); g.fill();
-      for (let i = 0; i < 16; i++) { // broken reflections on wet road
-        g.globalAlpha = 0.6 * (1 - i / 16);
-        g.fillRect(x - 26 + rand() * 16, 660 + i * 20, 24 + rand() * 24, 9);
-      }
-      g.globalAlpha = 1;
-    }
-    return c;
-  }
+  // The page underneath works as usual.
+  let count = 0;
+  const show = () => document.getElementById('count').textContent = `Watered ${count} time${count === 1 ? '' : 's'} today`;
+  document.getElementById('more').onclick = () => { count++; show(); };
+  document.getElementById('less').onclick = () => { count = Math.max(0, count - 1); show(); };
 
-  const canvas = document.getElementById('window'), wipe = document.getElementById('wipe');
+  const canvas = document.getElementById('fog'), wipe = document.getElementById('wipe');
   const sliders = { mist: document.getElementById('mist'), glow: document.getElementById('glow') };
-  const fog = createFogSurface(canvas);
-  fog.setView(street());
+  const fog = createFogSurface(canvas); // no setView: the page is behind the glass
 
+  const looks = { ...FOG_LOOKS, daylight: { ...FOG_LOOKS.daylight, mist: 0.36, glow: 0.04 } };
   function look(name) {
-    fog.set(FOG_LOOKS[name]);
-    for (const key in sliders) sliders[key].value = FOG_LOOKS[name][key];
+    fog.set(looks[name]);
+    for (const key in sliders) sliders[key].value = looks[name][key];
   }
   for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
   for (const key in sliders) sliders[key].oninput = e => fog.set({ [key]: e.target.valueAsNumber });
-  look('cityGlow');
+  look('daylight');
 
   let wiping = false;
   wipe.onclick = () => wipe.setAttribute('aria-pressed', wiping = !wiping);
-  attachPointer(fog, canvas, e => ({ action: wiping || e.shiftKey ? 'wipe' : 'write' }));
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) fog.reset(); });
+  // Listen on the page itself (window works too), so the canvas never blocks it. The demo's
+  // controls sit outside it, so dragging a slider does not write on the glass.
+  attachPointer(fog, canvas, e => ({ action: wiping || e.shiftKey ? 'wipe' : 'write' }), { target: document.getElementById('app') });
+  addEventListener('keydown', e => {
+    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.target.closest?.('input')) fog.reset();
+  });
 </script>
 </html>

@@ -14,6 +14,7 @@ Captured from the accepted direction in the Natural Effects source project (`amb
 - Finished cracks move into one bitmap instead of a list of 24, and the still surface is redrawn only while something moves.
 - Clouds are summed in floating point, which removes a faint woven pattern caused by the browser dithering many gradients.
 - A small height change, such as a phone's address bar collapsing, keeps the cracks but clears rubbed marks. Rotating or a large resize lays a fresh sheet.
+- The starter is a transparent layer over an existing interface, not the study's opaque surface over dark water. Frost is a pale veil plus a CSS backdrop blur of the page; rubbing thins both instead of showing underwater light; opened cracks and the thin lead beside a settled plate show the page sharp. Texture, plates, cracks and timing are unchanged, so over a dark background the middle look still resembles the study.
 
 Automated checks in desktop Chrome covered writing speed and repeats, slow writing without cracking, refrosting at 30, 60, and 120 fps, steady and shaky holds, damage after release, two presses in one contact, two-finger squeezing, both controls, emulated touch, and sound with the study's recordings: take spacing, two cracks per press, mute, and retry after a failed download. Nobody has listened to the result. Safari, physical phones, pens, and camera input have not been tested.
 

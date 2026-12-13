@@ -1,26 +1,55 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
-     open /demo.html. Tap, drag, curl a stroke to stir, or use two fingers. R stills the water.
-     Silent by default. Open /demo.html?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
+     open /demo. The water lies over an ordinary page: tap, drag, curl a stroke to stir, or use two
+     fingers anywhere, and the buttons and field underneath still work. R stills the water.
+     Silent by default. Open /demo?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Water</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #1d5a70; user-select: none; -webkit-user-select: none }
-  canvas { display: block; width: 100%; height: 100% }
-  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+  /* A plain sample interface. The water knows nothing about it. */
+  html, body { margin: 0; min-height: 100%; background: #f6f5f1; color: #1d2326; font: 16px/1.5 system-ui, sans-serif }
+  body { user-select: none; -webkit-user-select: none } /* a drag moves the water rather than selecting text */
+  input { user-select: text; -webkit-user-select: text }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px; background: #fff; border-bottom: 1px solid #e3e1da }
+  header strong { font-size: 18px }
+  header nav { display: flex; gap: 20px; color: #5a6266; font-size: 15px }
+  main { max-width: 560px; margin: 64px auto; padding: 0 20px }
+  .card { padding: 28px 32px; background: #fff; border: 1px solid #e3e1da; border-radius: 14px; box-shadow: 0 2px 10px #0000000d }
+  .card h1 { margin: 0 0 8px; font-size: 26px }
+  .card p { margin: 0 0 20px; color: #4a5357 }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+  .card input { flex: 1; min-width: 160px; padding: 9px 12px; border: 1px solid #cfccc4; border-radius: 9px; font: inherit }
+  .card button { padding: 9px 16px; border: 0; border-radius: 9px; background: #1f6f8b; color: #fff; font: inherit; cursor: pointer }
+  .card button.quiet { background: #e9e7e1; color: #1d2326 }
+  #count { margin-top: 16px; color: #5a6266; font-size: 14px }
+
+  /* The water: over everything, letting every click through. */
+  #water { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10 }
+
+  form { position: fixed; left: 50%; bottom: 16px; z-index: 11; transform: translateX(-50%); display: flex; flex-wrap: wrap;
     justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
     padding: 10px 16px; border-radius: 16px; background: #0c2530d9; color: #fff; font: 14px system-ui }
-  label { display: flex; align-items: center; gap: 8px }
-  input { width: 110px; accent-color: #9fe0f0 }
-  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  form label { display: flex; align-items: center; gap: 8px }
+  form input { width: 110px; accent-color: #9fe0f0 }
+  form button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
 </style>
-<canvas id="water" aria-label="Water. Tap or drag to move it."></canvas>
+<header><strong>Harbour</strong><nav><span>Overview</span><span>Moorings</span><span>Tides</span></nav></header>
+<main>
+  <section class="card">
+    <h1>Book a mooring</h1>
+    <p>Choose a berth for the weekend. The water is drawn over this page; drag anywhere to move it, and the buttons and field below keep working.</p>
+    <div class="row">
+      <input id="name" placeholder="Boat name" aria-label="Boat name">
+      <button type="button" id="book">Book</button>
+      <button type="button" class="quiet" id="clear">Clear</button>
+    </div>
+    <div id="count">No bookings yet.</div>
+  </section>
+</main>
+<canvas id="water" aria-hidden="true"></canvas>
 <form>
-  <button type="button" data-look="pool">Pool</button>
-  <button type="button" data-look="pond">Pond</button>
-  <button type="button" data-look="lake">Lake</button>
   <label>Chop <input id="chop" type="range" min="0" max="1" step=".01"></label>
   <label>Depth <input id="depth" type="range" min="0" max="1" step=".01"></label>
   <button type="button" id="reset">Still</button>
@@ -29,19 +58,11 @@
 <script type="module">
   import { createWaterSurface, createWaterSound, attachPointer, WATER_LOOKS } from './water-surface.js';
 
-  // A stand-in tiled floor. Replace it with a photo, or a camera stream for a reflection.
-  function tiles() {
-    const c = document.createElement('canvas'), g = c.getContext('2d');
-    c.width = 1600; c.height = 1600;
-    g.fillStyle = '#4f97ae'; g.fillRect(0, 0, 1600, 1600);
-    let n = 11;
-    const rand = () => (n = (n * 16807) % 2147483647) / 2147483647;
-    for (let y = 0; y < 1600; y += 80) for (let x = 0; x < 1600; x += 80) {
-      g.fillStyle = `hsl(${193 + rand() * 8} ${48 + rand() * 12}% ${66 + rand() * 9}%)`;
-      g.beginPath(); g.roundRect(x + 2.5, y + 2.5, 75, 75, 5); g.fill();
-    }
-    return c;
-  }
+  // The sample interface: proof that clicks reach the page through the water.
+  let bookings = 0;
+  const count = document.getElementById('count');
+  document.getElementById('book').onclick = () => { bookings++; count.textContent = `${bookings} booking${bookings > 1 ? 's' : ''}.`; };
+  document.getElementById('clear').onclick = () => { bookings = 0; count.textContent = 'No bookings yet.'; };
 
   const canvas = document.getElementById('water'), mute = document.getElementById('mute');
   const sliders = { chop: document.getElementById('chop'), depth: document.getElementById('depth') };
@@ -57,18 +78,19 @@
   }
 
   const water = createWaterSurface(canvas, { sound });
-  water.setView(tiles());
-  attachPointer(water, canvas);
+  attachPointer(water, canvas, undefined, { target: window });
 
   function look(name) {
     water.set(WATER_LOOKS[name]);
     for (const key in sliders) sliders[key].value = WATER_LOOKS[name][key];
   }
-  for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
   for (const key in sliders) sliders[key].oninput = e => water.set({ [key]: e.target.valueAsNumber });
   look('pool');
 
   document.getElementById('reset').onclick = () => water.reset();
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) water.reset(); });
+  addEventListener('keydown', e => {
+    if (e.target.matches?.('input:not([type=range])')) return; // typing an R must not still the water
+    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) water.reset();
+  });
 </script>
 </html>

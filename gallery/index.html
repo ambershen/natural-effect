@@ -70,7 +70,7 @@
 <main id="panel">
   <div id="materials" class="row" role="group" aria-label="Material"></div>
   <div><h1 id="name"></h1><p class="place">Inspired by <span id="place"></span></p></div>
-  <section><h2>Look</h2><div id="looks" class="row"></div></section>
+  <section id="look-section"><h2>Look</h2><div id="looks" class="row"></div></section>
   <section id="controls" aria-label="Adjust the look"></section>
   <div id="tools" class="row"></div>
   <section>
@@ -178,6 +178,7 @@
     $('name').textContent = material.name;
     $('place').textContent = material.place;
     $('materials').replaceChildren(...MATERIALS.map(m => button(m.name, m === material, () => open(m, m.looks[0]))));
+    $('look-section').hidden = material.looks.length < 2;
     $('looks').replaceChildren(...material.looks.map(l => button(l.name, l === look, () => open(material, l))));
     $('controls').replaceChildren(...material.controls.map(([key, name, low, high]) => {
       const label = document.createElement('label'), input = document.createElement('input'), output = document.createElement('output');

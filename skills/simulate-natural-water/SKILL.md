@@ -1,6 +1,6 @@
 ---
 name: simulate-natural-water
-description: Create or refine an interactive water surface seen from above, such as a pool, pond, or lake that ripples when touched, with wakes, stirring, and an image refracted or reflected in it. Includes a tested WebGL module. Use for touch, mouse, or camera-driven water. Not for rain, waterfalls, side-view waves, or particle effects.
+description: Add an interactive layer of water on top of an existing interface, so the page lies under a pool, pond, or lake that ripples when touched, with wakes, stirring, and moving light, while the interface underneath keeps working. Includes a tested WebGL module; an image can optionally be refracted or reflected instead. Use for touch, mouse, or camera-driven water. Not for rain, waterfalls, side-view waves, or particle effects.
 ---
 
 # Simulate Natural Water
@@ -9,32 +9,39 @@ Translate contact into a coherent moving surface. Establish the intended scale a
 
 ## Start here
 
-For a web page, start from [assets/water-surface.js](assets/water-surface.js), a dependency-free ES module with a small wave simulation, wakes, stirring, light on the floor, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it.
+For a web page, start from [assets/water-surface.js](assets/water-surface.js), a dependency-free ES module with a small wave simulation, wakes, stirring, light on the floor, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it: a sample interface with the water over it.
+
+The water is a layer over the interface the person already has. The canvas covers the page and lets every click through; the module draws only what water adds (ripples, wakes, moving light, a tint), on a transparent canvas, so the page itself is the floor.
+
+```html
+<canvas id="water" style="position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10"></canvas>
+```
 
 ```js
 import { createWaterSurface, createWaterSound, attachPointer } from './water-surface.js';
 
 const sound = createWaterSound({ entry: 'sounds/entry.mp3', flow: 'sounds/flow.mp3' }); // optional
-const water = createWaterSurface(canvas, { sound });   // CSS sets the canvas size
-water.setView(image);                                  // a loaded image, a playing video, or a canvas
-attachPointer(water, canvas);
+const water = createWaterSurface(canvas, { sound });                // CSS sets the canvas size
+attachPointer(water, canvas, undefined, { target: window });        // listen on the page, not the canvas
 ```
 
-1. Choose what is seen through the water. Straight lines, such as tiles, show movement best. Without a view, use a deep look.
+With `target`, the listeners are passive and capture nothing, so buttons, fields, links, and scrolling underneath behave as before while a drag also moves the water. A drag across text still selects it; set `user-select: none` on areas where the water should own the drag.
+
+1. Decide how much the water should hide the page with `depth`: clear water keeps it readable, deep water nearly covers it. The live page is not bent by the waves; the movement shows through light, shading, and tint, which read on light and dark pages alike. For true refraction, optionally call `setView(image)` with a loaded image, a playing video, or a canvas: the water then shows that picture as its floor and the canvas becomes opaque. Straight lines, such as tiles, show movement best. `setView(null)` returns to the page; `floor: [r, g, b]` gives an opaque plain floor instead.
 2. Set the look with `chop` and `depth` (below). `set()` changes them live while the waves carry on.
 3. For a mirror, call `setView(video, { mirror: true })` and convert unmirrored 0–1 hand landmarks with `toSurface(x, y)`.
 4. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas, or `drop(x, y)` for rain or a beat. For a wall or projection, raise `scale`.
 5. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy them next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
 6. Watch it untouched for a minute, then check a tap, a fast stroke, a curl, and the calm afterwards.
 
-Images from other sites need CORS permission, or the browser refuses them in WebGL. In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, flowing currents, shorelines, or floating objects.
+Images given to `setView` from other sites need CORS permission, or the browser refuses them in WebGL. In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, flowing currents, shorelines, or floating objects.
 
 ## Chop and depth
 
 Water has no single correct look. Two independent controls cover the range, and both run from 0 to 1:
 
 - **`chop`** is how restless the water is on its own. At 0 it is glass until touched; at 1 there is a breeze. It does not change how strongly touch moves it.
-- **`depth`** is how much water hides the floor. Clear water shows its movement by bending the floor and gathering light on it; deep water shows it through reflected sky.
+- **`depth`** is how much water hides the floor, which is the page below unless a view is set. Clear water shows its movement by gathering light on the floor (and bending a view); deep water shows it through reflected sky.
 
 | Look | `chop` | `depth` | Reads as |
 | --- | --- | --- | --- |
@@ -61,6 +68,6 @@ Camera reflections and audio response are optional. Keep image cropping and mirr
 
 ## Verification
 
-Compare a tap, stationary hold, slow drag, fast sweep, sharp turn, release, two independent contacts, and reset. Check portrait and landscape alignment and a long frame gap. A release should leave decaying surface motion without continued input emission. Inspect mobile frame pacing and graphics failure recovery. Report observed checks separately from physical realism or device-specific audio quality.
+Over the real interface, check that a click on a button underneath still fires, that text stays readable at the chosen depth, and that the water reads on both a light and a dark page. Compare a tap, stationary hold, slow drag, fast sweep, sharp turn, release, two independent contacts, and reset. Check portrait and landscape alignment and a long frame gap. A release should leave decaying surface motion without continued input emission. Inspect mobile frame pacing and graphics failure recovery. Report observed checks separately from physical realism or device-specific audio quality.
 
 For source locations, useful starting values, and the current model's limits, read [references/water-study.md](references/water-study.md) when adapting the Natural Effects water study. Gesture adapters can be designed with `natural-motion-interaction` when available; this skill does not require it.

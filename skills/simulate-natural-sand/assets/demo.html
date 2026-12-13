@@ -1,29 +1,61 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
-     open /demo.html. Drag to draw, hold to sink deeper, Palm or Shift for a broad sweep, R to smooth.
+     open /demo.html. A thin layer of sand lies over an ordinary page: drag to push it aside and
+     the page shows through, hold to dig, Palm or Shift for a broad sweep, R to smooth.
+     The page underneath keeps working: its buttons and field still take clicks.
      Silent by default. Open /demo.html?sound to hear the CC0 recording in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sand</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #b8925f; user-select: none; -webkit-user-select: none }
-  canvas { display: block; width: 100%; height: 100% }
-  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none }
+  /* The sample interface: any existing page goes here. */
+  body { background: #f6f7f9; color: #1d2330; font: 16px/1.5 system-ui, sans-serif; user-select: none; -webkit-user-select: none }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 16px 28px; background: #fff; border-bottom: 1px solid #e3e6eb }
+  header strong { font-size: 18px }
+  header nav { display: flex; gap: 20px; color: #5b6475 }
+  main { display: grid; place-items: center; height: calc(100% - 140px) }
+  .card { width: min(440px, calc(100% - 48px)); padding: 28px; border-radius: 14px; background: #fff; box-shadow: 0 1px 3px #0000001a, 0 8px 24px #0000000f }
+  .card h1 { margin: 0 0 8px; font-size: 24px }
+  .card p { margin: 0 0 18px; color: #4a5263 }
+  .card input { box-sizing: border-box; width: 100%; margin-bottom: 14px; padding: 10px 12px; border: 1px solid #cfd4dc; border-radius: 8px; font: inherit; user-select: text }
+  .card .row { display: flex; gap: 10px; align-items: center }
+  .card button { padding: 9px 16px; border: 1px solid #cfd4dc; border-radius: 8px; background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .card button.primary { border-color: #2f6fed; background: #2f6fed; color: #fff }
+  #count { margin-left: auto; color: #5b6475; font-size: 14px }
+
+  /* The sand: on top of everything, transparent to clicks. */
+  #sand { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1 }
+  form { position: fixed; z-index: 2; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
     justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
     padding: 10px 16px; border-radius: 16px; background: #2b2118d9; color: #fff; font: 14px system-ui }
-  label { display: flex; align-items: center; gap: 8px }
-  input { width: 110px; accent-color: #f5cd90 }
-  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
-  button[aria-pressed=true] { background: #f5cd90; color: #2b2118 }
+  form label { display: flex; align-items: center; gap: 8px }
+  form input { width: 90px; accent-color: #f5cd90 }
+  form button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  form button[aria-pressed=true] { background: #f5cd90; color: #2b2118 }
 </style>
-<canvas id="sand" aria-label="Sand. Drag to draw, hold to sink deeper."></canvas>
+<header><strong>Acme Notes</strong><nav><span>Inbox</span><span>Projects</span><span>Settings</span></nav></header>
+<main>
+  <section class="card">
+    <h1>Good afternoon</h1>
+    <p>This is an ordinary page under a thin layer of sand. Brush the sand aside to read it; the buttons still work.</p>
+    <input id="name" placeholder="Your name">
+    <div class="row">
+      <button class="primary" id="save" type="button">Save</button>
+      <button id="cancel" type="button">Cancel</button>
+      <span id="count">Clicked 0 times</span>
+    </div>
+  </section>
+</main>
+<canvas id="sand" aria-hidden="true"></canvas>
 <form>
   <button type="button" data-look="desert">Desert</button>
   <button type="button" data-look="wetBeach">Wet beach</button>
   <button type="button" data-look="zenGarden">Zen garden</button>
   <label>Moisture <input id="moisture" type="range" min="0" max="1" step=".01"></label>
   <label>Relief <input id="relief" type="range" min="0" max="1" step=".01"></label>
+  <label>Layer <input id="layer" type="range" min="0" max="1" step=".01"></label>
   <button type="button" id="palm" aria-pressed="false">Palm</button>
   <button type="button" id="reset">Smooth</button>
   <button type="button" id="mute" hidden>Mute</button>
@@ -31,8 +63,13 @@
 <script type="module">
   import { createSandSurface, createSandSound, attachPointer, SAND_LOOKS } from './sand-surface.js';
 
+  // The sample page works as usual under the sand.
+  let clicks = 0;
+  const count = document.getElementById('count');
+  for (const id of ['save', 'cancel']) document.getElementById(id).onclick = () => { count.textContent = `Clicked ${++clicks} time${clicks === 1 ? '' : 's'}`; };
+
   const canvas = document.getElementById('sand'), mute = document.getElementById('mute'), palm = document.getElementById('palm');
-  const sliders = { moisture: document.getElementById('moisture'), relief: document.getElementById('relief') };
+  const sliders = { moisture: document.getElementById('moisture'), relief: document.getElementById('relief'), layer: document.getElementById('layer') };
   let sound = null;
   if (new URLSearchParams(location.search).has('sound')) {
     let state = 'loading';
@@ -47,17 +84,24 @@
   const sand = createSandSurface(canvas, { sound });
   let broad = false;
   palm.onclick = () => palm.setAttribute('aria-pressed', broad = !broad);
-  attachPointer(sand, canvas, e => ({ radius: broad || e.shiftKey ? 43 : 13 }));
+  // Listen on the window: the canvas ignores the pointer, so the page below still gets clicks.
+  attachPointer(sand, canvas, e => ({ radius: broad || e.shiftKey ? 43 : 13 }), { target: window });
+  const form = document.querySelector('form');
+  form.addEventListener('pointerdown', e => e.stopPropagation()); // the controls do not draw
 
   function look(name) {
     sand.set(SAND_LOOKS[name]);
-    for (const key in sliders) sliders[key].value = SAND_LOOKS[name][key];
+    for (const key of ['moisture', 'relief']) sliders[key].value = SAND_LOOKS[name][key];
   }
   for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
   for (const key in sliders) sliders[key].oninput = e => sand.set({ [key]: e.target.valueAsNumber });
+  sliders.layer.value = 0.25;
   look('desert');
 
   document.getElementById('reset').onclick = () => sand.reset();
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) sand.reset(); });
+  addEventListener('keydown', e => {
+    if (e.target.matches('input:not([type=range])')) return; // typing an R is not a reset
+    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) sand.reset();
+  });
 </script>
 </html>

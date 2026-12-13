@@ -1,22 +1,55 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
-     open /demo.html. Slide to rub the frost, hold still to crack the ice, R to refreeze.
-     Silent by default. Open /demo.html?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
+     open /demo. The ice lies over a plain sample page that keeps working: click the buttons,
+     type in the field. Slide to rub the frost, hold still to crack the ice, R to refreeze.
+     Silent by default. Open /demo?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thin ice</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #989e9c; user-select: none; -webkit-user-select: none }
-  canvas { display: block; width: 100%; height: 100% }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none }
+  body { background: #f4f5f7; color: #1d2330; font: 16px/1.5 system-ui, sans-serif }
+
+  /* The sample interface: any page works here. */
+  #app { height: 100%; user-select: none; -webkit-user-select: none }
+  header { display: flex; align-items: center; gap: 24px; padding: 16px 32px; background: #fff; border-bottom: 1px solid #e3e6eb }
+  header strong { font-size: 18px }
+  header nav { display: flex; gap: 18px; color: #5b6475; font-size: 15px }
+  .card { max-width: 520px; margin: 56px auto 0; padding: 28px 32px; background: #fff; border: 1px solid #e3e6eb; border-radius: 14px }
+  .card h1 { margin: 0 0 8px; font-size: 26px }
+  .card p { margin: 0 0 20px; color: #4a5263 }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+  .card button { padding: 9px 16px; border: 1px solid #c9ced8; border-radius: 9px; background: #fff; color: inherit; font: inherit; cursor: pointer }
+  .card button.primary { background: #2f5bd3; border-color: #2f5bd3; color: #fff }
+  .card input { flex: 1; min-width: 160px; padding: 9px 12px; border: 1px solid #c9ced8; border-radius: 9px; font: inherit; user-select: text; -webkit-user-select: text }
+  #count { margin: 16px 0 0; font-weight: 600 }
+
+  /* The ice on top: it covers the viewport and lets every click through. */
+  #ice { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+
+  /* Demo controls sit above the ice, so using them does not rub it. */
   form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
     justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
-    padding: 10px 16px; border-radius: 16px; background: #1c2321d9; color: #fff; font: 14px system-ui }
-  label { display: flex; align-items: center; gap: 8px }
-  input { width: 110px; accent-color: #dfe8e3 }
-  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+    padding: 10px 16px; border-radius: 16px; background: #1c2321d9; color: #fff; font: 14px system-ui; user-select: none }
+  form label { display: flex; align-items: center; gap: 8px }
+  form input { width: 110px; accent-color: #dfe8e3 }
+  form button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
 </style>
-<canvas id="ice" aria-label="Ice. Slide to rub the frost, hold still to crack it."></canvas>
+<div id="app">
+  <header><strong>Harbour Notes</strong><nav><span>Today</span><span>Archive</span><span>Settings</span></nav></header>
+  <main class="card">
+    <h1>Morning checklist</h1>
+    <p>Everything under the ice still works. Click a button or type in the field; drag to rub the frost, hold still to crack it.</p>
+    <div class="row">
+      <button type="button" class="primary" id="add">Add one</button>
+      <button type="button" id="clear">Clear</button>
+      <input id="name" placeholder="Your name" aria-label="Your name">
+    </div>
+    <p id="count">Count: 0</p>
+  </main>
+</div>
+<canvas id="ice" aria-hidden="true"></canvas>
 <form>
   <button type="button" data-look="pond">Pond</button>
   <button type="button" data-look="blackIce">Black ice</button>
@@ -28,6 +61,12 @@
 </form>
 <script type="module">
   import { createIceSurface, createIceSound, attachPointer, ICE_LOOKS } from './ice-surface.js';
+
+  // The sample interface's own behaviour.
+  let count = 0;
+  const shown = document.getElementById('count');
+  document.getElementById('add').onclick = () => { shown.textContent = `Count: ${++count}`; };
+  document.getElementById('clear').onclick = () => { count = 0; shown.textContent = 'Count: 0'; };
 
   const canvas = document.getElementById('ice'), mute = document.getElementById('mute');
   const sliders = { frost: document.getElementById('frost'), thickness: document.getElementById('thickness') };
@@ -43,7 +82,8 @@
   }
 
   const ice = createIceSurface(canvas, { sound });
-  attachPointer(ice, canvas);
+  // Listen on the interface, not the canvas: clicks fall through, drags rub the ice.
+  attachPointer(ice, canvas, undefined, { target: document.getElementById('app') });
 
   function look(name) {
     ice.set(ICE_LOOKS[name]);
@@ -54,6 +94,10 @@
   look('pond');
 
   document.getElementById('reset').onclick = () => ice.reset();
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) ice.reset(); });
+  addEventListener('keydown', e => {
+    if (e.target.matches?.('input:not([type=range])')) return; // typing an R in the field is not a reset
+    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) ice.reset();
+  });
+  window.ice = ice; // for console experiments
 </script>
 </html>

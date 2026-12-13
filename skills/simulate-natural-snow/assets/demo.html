@@ -1,23 +1,61 @@
 <!doctype html>
 <!-- Modules need a web server: run "npx serve" (or any static server) in this folder, then
-     open /demo.html. Drag to trace, hold to press deeper, Palm or Shift for a broad sweep, R for fresh snow.
-     Silent by default. Open /demo.html?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
+     open /demo. The snow lies over an ordinary page: drag to dig a path to it, hold to press deeper,
+     Palm or Shift for a broad sweep, R for fresh snow. The buttons underneath still work.
+     Silent by default. Open /demo?sound to hear the CC0 recordings in sounds/ (see sounds/CREDITS.md). -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snow</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: #e9edf0; user-select: none; -webkit-user-select: none }
-  canvas { display: block; width: 100%; height: 100% }
-  form { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none }
+  body { background: #f4f6f8; color: #1d2733; font: 16px/1.5 system-ui; user-select: none; -webkit-user-select: none }
+
+  /* The interface the snow lies on. Any page works. */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 14px 28px;
+    background: #fff; border-bottom: 1px solid #dde3e9 }
+  header b { font-size: 18px }
+  header nav { display: flex; gap: 20px; color: #4b5b6b }
+  main { display: grid; place-items: center; height: calc(100% - 130px) }
+  .card { width: min(440px, calc(100% - 48px)); padding: 28px; border-radius: 16px; background: #fff;
+    box-shadow: 0 1px 2px #1d27331a, 0 8px 24px #1d27330f }
+  .card h1 { margin: 0 0 8px; font-size: 26px }
+  .card p { margin: 0 0 18px; color: #4b5b6b }
+  .card input { box-sizing: border-box; width: 100%; margin-bottom: 14px; padding: 10px 12px; border: 1px solid #c9d2db;
+    border-radius: 10px; font: inherit; user-select: text; -webkit-user-select: text }
+  .actions { display: flex; gap: 10px; align-items: center }
+  .actions button { padding: 10px 16px; border: 0; border-radius: 10px; font: inherit; cursor: pointer }
+  #add { background: #2563eb; color: #fff }
+  #clear { background: #e7ecf1; color: #1d2733 }
+  #count { margin-left: auto; color: #4b5b6b }
+
+  /* The snow: on top of everything, transparent to clicks. */
+  #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1 }
+
+  /* Controls for the snow itself, above it. */
+  form { position: fixed; z-index: 2; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; flex-wrap: wrap;
     justify-content: center; align-items: center; gap: 10px 16px; box-sizing: border-box; width: max-content; max-width: calc(100% - 24px);
     padding: 10px 16px; border-radius: 16px; background: #27313ad9; color: #fff; font: 14px system-ui }
-  label { display: flex; align-items: center; gap: 8px }
-  input { width: 110px; accent-color: #dcebf5 }
-  button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
-  button[aria-pressed=true] { background: #dcebf5; color: #27313a }
+  form label { display: flex; align-items: center; gap: 8px }
+  form input { width: 96px; accent-color: #dcebf5 }
+  form button { padding: 7px 12px; border: 0; border-radius: 10px; background: #ffffff24; color: inherit; font: inherit; cursor: pointer }
+  form button[aria-pressed=true] { background: #dcebf5; color: #27313a }
 </style>
-<canvas id="snow" aria-label="Snow. Drag to trace, hold to press deeper."></canvas>
+<header><b>Northwind</b><nav><span>Overview</span><span>Orders</span><span>Settings</span></nav></header>
+<main>
+  <section class="card">
+    <h1>Winter orders</h1>
+    <p>Dig through the snow to find this card. The buttons below keep working while the snow lies on top.</p>
+    <input id="name" placeholder="Name on the order">
+    <div class="actions">
+      <button type="button" id="add">Add order</button>
+      <button type="button" id="clear">Clear</button>
+      <span id="count">0 orders</span>
+    </div>
+  </section>
+</main>
+
+<canvas id="snow" aria-hidden="true"></canvas>
 <form>
   <button type="button" data-look="freshPowder">Fresh powder</button>
   <button type="button" data-look="snowyDay">Snowy day</button>
@@ -25,6 +63,7 @@
   <button type="button" data-look="packed">Packed</button>
   <label>Softness <input id="softness" type="range" min="0" max="1" step=".01"></label>
   <label>Snowfall <input id="snowfall" type="range" min="0" max="1" step=".01"></label>
+  <label>Layer <input id="layer" type="range" min="0" max="1" step=".01"></label>
   <button type="button" id="palm" aria-pressed="false">Palm</button>
   <button type="button" id="reset">Fresh snow</button>
   <button type="button" id="mute" hidden>Mute</button>
@@ -32,8 +71,16 @@
 <script type="module">
   import { createSnowSurface, createSnowSound, attachPointer, SNOW_LOOKS } from './snow-surface.js';
 
-  const canvas = document.getElementById('snow'), mute = document.getElementById('mute'), palm = document.getElementById('palm');
-  const sliders = { softness: document.getElementById('softness'), snowfall: document.getElementById('snowfall') };
+  // The sample interface: a counter, to show clicks still arrive under the snow.
+  let orders = 0;
+  const count = document.getElementById('count');
+  const show = () => count.textContent = `${orders} order${orders === 1 ? '' : 's'}`;
+  document.getElementById('add').onclick = () => { orders++; show(); };
+  document.getElementById('clear').onclick = () => { orders = 0; show(); };
+
+  const canvas = document.getElementById('snow'), form = document.querySelector('form');
+  const mute = document.getElementById('mute'), palm = document.getElementById('palm');
+  const sliders = ['softness', 'snowfall', 'layer'].reduce((all, key) => ({ ...all, [key]: document.getElementById(key) }), {});
   let sound = null;
   if (new URLSearchParams(location.search).has('sound')) {
     let state = 'loading';
@@ -48,17 +95,22 @@
   const snow = createSnowSurface(canvas, { sound });
   let broad = false;
   palm.onclick = () => palm.setAttribute('aria-pressed', broad = !broad);
-  attachPointer(snow, canvas, e => ({ radius: broad || e.shiftKey ? 43 : 13 }));
+  // Listen on the window, so the page underneath still gets every click. The panel does not dig.
+  attachPointer(snow, canvas, e => form.contains(e.target) ? null : { radius: broad || e.shiftKey ? 43 : 13 }, { target: window });
 
   function look(name) {
     snow.set(SNOW_LOOKS[name]);
-    for (const key in sliders) sliders[key].value = SNOW_LOOKS[name][key];
+    for (const key in SNOW_LOOKS[name]) sliders[key].value = SNOW_LOOKS[name][key];
   }
   for (const b of document.querySelectorAll('[data-look]')) b.onclick = () => look(b.dataset.look);
   for (const key in sliders) sliders[key].oninput = e => snow.set({ [key]: e.target.valueAsNumber });
+  sliders.layer.value = 0.35; // the module's default
   look('freshPowder');
 
   document.getElementById('reset').onclick = () => snow.reset();
-  addEventListener('keydown', e => { if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) snow.reset(); });
+  addEventListener('keydown', e => {
+    if (e.target.matches?.('input:not([type=range]), textarea')) return; // typing an R is not a reset
+    if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.altKey) snow.reset();
+  });
 </script>
 </html>

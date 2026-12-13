@@ -1,10 +1,14 @@
 // Interactive water seen from above, rendered with WebGL. No dependencies. MIT, from the Natural Effects study.
 //
+// The water lies on top of an existing interface: the canvas covers the page, lets clicks through,
+// and draws only what water adds (ripples, wakes, moving light, a tint), so the page is the floor.
+//
+//   canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
 //   const sound = createWaterSound({ entry: 'sounds/entry.mp3', flow: 'sounds/flow.mp3' }); // optional, CC0 files in sounds/
 //   const water = createWaterSurface(canvas, { sound });  // canvas sized by CSS
-//   const detach = attachPointer(water, canvas);          // mouse, touch, pen
-//   water.setView(image);                                 // the floor, or a reflection; optional
+//   const detach = attachPointer(water, canvas, undefined, { target: window }); // mouse, touch, pen
 //   water.set({ chop: 0.8, depth: 0.7 });                 // or water.set(WATER_LOOKS.lake)
+//   water.setView(image);  // optional: a picture as the floor instead of the page; the canvas is then opaque
 //
 // A finger pushes water aside. The surface carries that outward as rings and wakes, which cross,
 // pass the edge and fade. Positions and radii are CSS pixels relative to the canvas. The waves are
@@ -21,7 +25,7 @@ const WATER_DEFAULTS = {
   chop: 0.4,         // 0..1 how restless the water is on its own: 0 is glass, 1 is a breeze
   depth: 0.12,       // 0..1 how much water hides the floor: 0 is clear and shallow, 1 is opaque
   color: [40, 150, 190], // colour of deep water [r, g, b]
-  floor: [196, 214, 208], // plain floor colour, used when there is no view
+  floor: null,       // [r, g, b] for an opaque plain floor; null lets the page below show through
   sun: [-0.4, -0.6, 1], // direction to the light: right, down, towards the viewer
   brush: 16,         // fingertip radius
   scale: 1,          // size of all waves; raise it for a wall or projection seen from afar
@@ -111,6 +115,7 @@ uniform float turn;
 uniform vec3 sun;
 uniform vec3 deep;
 uniform vec3 floorColor;
+uniform float opaque;       // 1 with a view or a plain floor; 0 over a live page
 
 vec2 read(vec2 p){vec4 t=texture2D(slopes,p);return (vec2(t.r+t.g/255.,t.b+t.a/255.)-.5)*4.;}
 // Four blended samples give a smooth curve through the coarse grid.
@@ -147,27 +152,47 @@ void main(){
   float e=4.*scale;
   float bend=(slopeAt(hit+vec2(e,0.)).x-slopeAt(hit-vec2(e,0.)).x+slopeAt(hit+vec2(0.,e)).y-slopeAt(hit-vec2(0.,e)).y)/(2.*e)*scale;
   float light=1./max(.4,1.+bend*22.);
-  vec2 in01=clamp(hit/size,-.02,1.02)*.96+.02; // a small margin, so edges never smear
-  vec3 ground=mix(floorColor,texture2D(view,crop.xy+in01*crop.zw).rgb,hasView);
-  ground*=mix(1.,light,.42*(1.-depth*.7));
   float hidden=1.-(1.-depth)*(1.-depth); // the floor fades quickly as water gets deeper
-  vec3 color=mix(ground*mix(vec3(1.),deep*1.5+.25,.18),deep*.8,hidden);
-
   vec3 normal=normalize(vec3(-s,1.)),toSun=normalize(sun);
-  // Deep water shows its shape through shading and reflection, clear water through the floor.
-  color*=max(.25,1.+(dot(normal,toSun)-toSun.z)*mix(.35,2.6,hidden));
   // A soft bright sky with darker banks. Even slight slopes bend it, so calm water looks alive.
   vec2 up=at/(420.*scale)-s*2.4;
   float bright=.5+.5*sin(up.x*1.7+1.6*sin(up.y*1.3+.6)+.8)*sin(up.y*1.9+1.1*sin(up.x*1.1));
   vec3 sky=mix(vec3(.34,.46,.50),vec3(.84,.92,.95),bright*bright);
-  color+=sky*(mix(.03,.04+.22*bright*bright,hidden)+(1.-normal.z)*.45);
   float glint=pow(max(0.,dot(reflect(-toSun,normal),vec3(0.,0.,1.))),90.);
+  if(opaque<.5){
+    // Over a live page the page is the floor. Water can only dim it (keep) and add light (glow):
+    // out = glow + page * keep, which is premultiplied alpha with alpha = 1 - keep. Dimming shows
+    // on light pages and added light on dark ones, so every feature uses both.
+    float tint=mix(.07,.84,hidden*hidden); // clear water barely tints the page
+    float play=1.-depth*.7;
+    float shade=(dot(normal,toSun)-toSun.z)*mix(1.6,2.6,hidden);
+    float dim=mix(1.,min(light,1.),.42*play)             // light spread thin by troughs
+      *clamp(1.+min(shade,0.)*.8,.35,1.);                // slopes turned away from the light
+    float keep=(1.-tint)*dim;
+    // Shadows under water are blue, not grey: part of the light taken away returns as water colour.
+    vec3 glow=deep*(tint+(1.-dim)*.5);
+    glow+=vec3(1.,.99,.94)*max(light-1.,0.)*.42*play;   // light gathered by crests
+    glow+=vec3(.92,.97,1.)*max(shade,0.)*.5;            // slopes turned towards the light
+    glow+=sky*(mix(0.,.04+.22*bright*bright,hidden)+(1.-normal.z)*.45);
+    glow=min(glow+vec3(1.,.98,.92)*glint*.55,1.);
+    // Premultiplied colour may not exceed alpha, so a bright glint briefly hides the page below.
+    gl_FragColor=vec4(glow,max(1.-keep,max(glow.r,max(glow.g,glow.b))));
+    return;
+  }
+  vec2 in01=clamp(hit/size,-.02,1.02)*.96+.02; // a small margin, so edges never smear
+  vec3 ground=mix(floorColor,texture2D(view,crop.xy+in01*crop.zw).rgb,hasView);
+  ground*=mix(1.,light,.42*(1.-depth*.7));
+  vec3 color=mix(ground*mix(vec3(1.),deep*1.5+.25,.18),deep*.8,hidden);
+  // Deep water shows its shape through shading and reflection, clear water through the floor.
+  color*=max(.25,1.+(dot(normal,toSun)-toSun.z)*mix(.35,2.6,hidden));
+  color+=sky*(mix(.03,.04+.22*bright*bright,hidden)+(1.-normal.z)*.45);
   color+=vec3(1.,.98,.92)*glint*.55;
   gl_FragColor=vec4(color,1.);
 }`;
 
 function createRenderer(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  // Premultiplied alpha, so the page below shows through wherever the water adds nothing.
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) throw new Error('This water surface needs WebGL.');
   let at = {}, viewTexture;
   function compile(kind, source) {
@@ -199,7 +224,7 @@ function createRenderer(canvas) {
     gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
     viewTexture = texture(1);
     texture(0); // stays active for the slopes
-    const names = ['slopes', 'view', 'grid', 'size', 'crop', 'hasView', 'scale', 'depth', 'calm', 'waves', 'drift', 'swirl', 'turn', 'sun', 'deep', 'floorColor'];
+    const names = ['slopes', 'view', 'grid', 'size', 'crop', 'hasView', 'scale', 'depth', 'calm', 'waves', 'drift', 'swirl', 'turn', 'sun', 'deep', 'floorColor', 'opaque'];
     at = Object.fromEntries(names.map(name => [name, gl.getUniformLocation(program, name)]));
     gl.uniform1i(at.slopes, 0); gl.uniform1i(at.view, 1);
   }
@@ -231,7 +256,8 @@ function createRenderer(canvas) {
       gl.uniform1f(at.turn, swirl.turn);
       gl.uniform3fv(at.sun, settings.sun);
       gl.uniform3fv(at.deep, settings.color.map(v => v / 255));
-      gl.uniform3fv(at.floorColor, settings.floor.map(v => v / 255));
+      gl.uniform3fv(at.floorColor, (settings.floor ?? [0, 0, 0]).map(v => v / 255));
+      gl.uniform1f(at.opaque, crop || settings.floor ? 1 : 0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
   };
@@ -401,7 +427,8 @@ export function createWaterSurface(canvas, options = {}) {
     begin, move, end, endAll, step,
     get sound() { return settings.sound; },
     /**
-     * Image, video, canvas, or null. Pass it once loaded. Videos refresh every frame. Images
+     * Optional: a picture seen through the water instead of the page below, which makes the
+     * canvas opaque. Image, video, canvas, or null to return to the page. Pass it once loaded. Videos refresh every frame. Images
      * from other sites must allow it (CORS), or the browser refuses to use them in WebGL.
      */
     setView(source, { mirror: flip = false } = {}) { view = source; mirror = flip; viewDirty = true; },
@@ -442,17 +469,21 @@ export function createWaterSurface(canvas, options = {}) {
   };
 }
 
-/** Mouse, touch and pen input. choose(event) returns begin() options, e.g. { radius: 45 } for a palm. */
-export function attachPointer(water, canvas, choose = () => ({})) {
-  const previousTouchAction = canvas.style.touchAction;
-  canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
+/**
+ * Mouse, touch and pen input. choose(event) returns begin() options, e.g. { radius: 45 } for a palm.
+ * Over an interface, give the canvas pointer-events: none and pass { target: window } (or any
+ * element). The listeners are then passive and capture nothing, so buttons, text fields and
+ * scrolling underneath keep working while a drag also moves the water.
+ */
+export function attachPointer(water, canvas, choose = () => ({}), { target = canvas } = {}) {
+  const own = target === canvas, previousTouchAction = canvas.style.touchAction;
+  if (own) canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
   const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const how = e => ({ pressure: e.pointerType === 'pen' ? e.pressure : 0, ...choose(e) });
   const down = e => {
     if (e.button > 0) return;
-    e.preventDefault();
     water.sound?.unlock(); // must run inside the gesture, before anything is awaited
-    canvas.setPointerCapture(e.pointerId);
+    if (own) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
     water.begin(e.pointerId, ...at(e), how(e));
   };
   const move = e => water.move(e.pointerId, ...at(e), how(e));
@@ -460,11 +491,15 @@ export function attachPointer(water, canvas, choose = () => ({})) {
     if (e.type === 'pointerup') water.sound?.unlock(); // some phones only allow it on release
     water.end(e.pointerId);
   };
-  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
-  for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+  const listeners = [[target, 'pointerdown', down], [target, 'pointermove', move], [target, 'pointerup', up], [target, 'pointercancel', up]];
+  if (own) listeners.push([canvas, 'lostpointercapture', up]);
+  // A drag that ends outside the target must still lift; end() ignores contacts it does not know.
+  else if (target !== globalThis) listeners.push([globalThis, 'pointerup', up], [globalThis, 'pointercancel', up]);
+  const options = own ? undefined : { passive: true };
+  for (const [node, type, fn] of listeners) node.addEventListener(type, fn, options);
   return () => {
-    for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
-    canvas.style.touchAction = previousTouchAction;
+    for (const [node, type, fn] of listeners) node.removeEventListener(type, fn, options);
+    if (own) canvas.style.touchAction = previousTouchAction;
   };
 }
 

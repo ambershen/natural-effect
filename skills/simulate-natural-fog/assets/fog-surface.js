@@ -1,12 +1,17 @@
 // Interactive fogged glass on a 2D canvas. No dependencies. MIT, from the Natural Effects study.
 //
-//   const fog = createFogSurface(canvas);          // canvas sized by CSS
-//   const detach = attachPointer(fog, canvas);     // mouse, touch, pen
-//   fog.setView(imageOrVideoOrCanvas, { mirror });  // what is behind the glass
+//   // Over an existing page: the canvas covers it and lets every click through.
+//   canvas.style.cssText = 'position:fixed; inset:0; width:100%; height:100%; pointer-events:none';
+//   const fog = createFogSurface(canvas);
+//   const detach = attachPointer(fog, canvas, undefined, { target: window });
 //   fog.set({ mist: 0.8, glow: 0.3 });             // or fog.set(FOG_LOOKS.heavyMist)
 //
-// All coordinates and radii are CSS pixels relative to the canvas. Mist and glow
-// are artistic controls, not a condensation model.
+//   fog.setView(imageOrVideoOrCanvas, { mirror });  // optional: a picture behind the glass
+//
+// Without a view the canvas is transparent. Two layers the module inserts just before it blur
+// the page with CSS backdrop-filter, clipped by a mask-image made from the clearing mask, and
+// the veil is drawn on the canvas. All coordinates and radii are CSS pixels relative to the canvas.
+// Mist and glow are artistic controls, not a condensation model.
 
 // Points on the same material, not separate modes: blend between them freely.
 export const FOG_LOOKS = {
@@ -36,6 +41,8 @@ const CELL = 0.75;         // fallback blur: cell size that spreads like a blur 
 const VEIL_SCALE = 4;      // blur at quarter size: same look, far cheaper
 const MASK_INTERVAL = 50;  // ms between mask rebuilds while marks recover
 const WIPE_ALPHA = 0.3;    // one palm pass leaves a streaky film, a second clears it
+const FILM = 0.95;         // clearing leaves a trace of film
+const MASK_SCALE = 2;      // overlay: the CSS mask is half size; its edges are soft anyway
 
 function makeLayer(w = 1, h = 1) {
   const c = document.createElement('canvas');
@@ -100,13 +107,97 @@ export function createFogSurface(canvas, options = {}) {
   const texture = makeLayer(), mask = makeLayer(), composite = makeLayer();
   const steps = []; // scratch sizes for the fallback blur
   const canFilter = 'filter' in ctx; // Safari may lack canvas filters
+  const cover = makeLayer(); // overlay: where fog remains, sent to CSS as mask-image
+  const supports = (p, v) => globalThis.CSS?.supports?.(p, v) ?? false;
+  const cssMask = supports('mask-image', 'none') || supports('-webkit-mask-image', 'none');
 
   let w = 1, h = 1, dpr = 1, raf = 0, destroyed = false;
   let view = null, mirror = false;
   let viewDirty = true, maskDirty = true, paintDirty = true, lastMask = -Infinity;
+  let coverDirty = true, coverBusy = false, coverVersion = 0, lastCover = -Infinity;
+  let wasOverlay = null; // an image that finishes loading later switches modes
   // A gesture holds every mark from contact to release, so a word recovers as one piece.
   let gestures = [], markCount = 0;
   const active = new Map();
+
+  // --- Overlay glass -------------------------------------------------------
+  // With no view, the page itself is behind the glass. Two panes placed just under the canvas
+  // blur what lies beneath them with backdrop-filter, and a mask-image built from the clearing
+  // mask cuts the blur away where the glass was wiped; the canvas clears its own veil.
+  // Changing the mask of a pane that has a backdrop-filter makes Chrome drop the blur for a
+  // frame, so the new mask always goes on the hidden pane, and the panes swap once it is drawn.
+  const overlay = () => !(view && sourceSize(view).sw);
+  const css = (el, name, value) => {
+    for (const p of [name, '-webkit-' + name]) value ? el.style.setProperty(p, value) : el.style.removeProperty(p);
+  };
+  let panes = null, front = 0, filter = '';
+  const paneUrls = ['', ''];
+  function placePanes() {
+    if (!panes && canvas.parentNode) {
+      panes = [0, 1].map(i => {
+        const el = document.createElement('div');
+        el.setAttribute('aria-hidden', 'true');
+        el.style.cssText = `margin:0;padding:0;border:0;pointer-events:none;opacity:${i === front ? 1 : 0}`;
+        css(el, 'mask-size', '100% 100%'); css(el, 'mask-repeat', 'no-repeat');
+        css(el, 'backdrop-filter', filter);
+        canvas.parentNode.insertBefore(el, canvas); // same stacking level, painted under the canvas
+        return el;
+      });
+    }
+    if (!panes) return;
+    // Same box as the canvas. A canvas that moves without resizing needs resize-like care.
+    const s = getComputedStyle(canvas), box = canvas.getBoundingClientRect(), fixed = s.position === 'fixed';
+    for (const el of panes) Object.assign(el.style, {
+      display: '', position: fixed ? 'fixed' : 'absolute', zIndex: s.zIndex,
+      left: (fixed ? box.left : canvas.offsetLeft) + 'px', top: (fixed ? box.top : canvas.offsetTop) + 'px',
+      width: box.width + 'px', height: box.height + 'px',
+    });
+  }
+  function setFilter(value) {
+    if (value === filter) return;
+    filter = value;
+    if (panes) for (const el of panes) css(el, 'backdrop-filter', value);
+  }
+  function clearGlass() {
+    coverVersion++; // ignore masks still being encoded or swapped in
+    if (panes) for (const el of panes) el.style.display = 'none';
+  }
+  const frames = n => new Promise(done => { const tick = () => n-- ? requestAnimationFrame(tick) : done(); tick(); });
+  async function showCover(url, version) {
+    const back = panes[1 - front];
+    css(back, 'mask-image', url && `url("${url}")`);
+    if (paneUrls[1 - front]) URL.revokeObjectURL(paneUrls[1 - front]); // hidden, safe to drop
+    paneUrls[1 - front] = url;
+    await frames(2); // let the hidden pane draw with its new mask first
+    if (destroyed || version !== coverVersion || back.style.display === 'none') return;
+    back.style.opacity = 1; panes[front].style.opacity = 0;
+    front = 1 - front;
+  }
+  function updateCover(now) {
+    coverDirty = false; lastCover = now;
+    const version = ++coverVersion;
+    if (!panes) return;
+    coverBusy = true;
+    const done = () => { coverBusy = false; };
+    if (!gestures.length) { showCover('', version).then(done); return; } // nothing cleared
+    const { c, g } = cover;
+    g.globalCompositeOperation = 'copy'; g.globalAlpha = 1;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = FILM;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(mask.c, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    // Encode off the main thread, then decode before use.
+    c.toBlob(blob => {
+      if (!blob) return done();
+      const url = URL.createObjectURL(blob), image = new Image();
+      image.src = url;
+      image.decode().catch(() => {}).then(() => {
+        if (destroyed || version !== coverVersion) { URL.revokeObjectURL(url); return done(); }
+        showCover(url, version).then(done);
+      });
+    });
+  }
 
   // --- View and veil -------------------------------------------------------
   const isVideo = () => typeof HTMLVideoElement !== 'undefined' && view instanceof HTMLVideoElement;
@@ -156,7 +247,25 @@ export function createFogSurface(canvas, options = {}) {
       g.drawImage(from, 0, 0, gw, gh);
     }
   }
+  function drawGlass() {
+    const mist = clamp01(settings.mist), glow = clamp01(settings.glow);
+    // Glow cannot pick out lights in a live page, so it only lets more colour and light
+    // through the blur.
+    const lift = glow > 0 ? ` saturate(${1 + glow * 1.2}) brightness(${1 + glow * 0.2})` : '';
+    // Blur grows slowly at first: around mist 0.2 a page is softened but still readable.
+    const blur = 22 * Math.pow(mist, 1.6);
+    placePanes();
+    setFilter(mist > 0 ? `blur(${blur.toFixed(2)}px)${lift}` : '');
+    const v = veil.g, tint = settings.tint ?? [226, 231, 229]; // pale film by default
+    v.globalAlpha = 1;
+    v.clearRect(0, 0, veil.c.width, veil.c.height);
+    v.fillStyle = `rgba(${tint.join(',')},${through(mist, [0, 0.4, 0.84])})`;
+    v.fillRect(0, 0, veil.c.width, veil.c.height);
+    viewDirty = false; paintDirty = coverDirty = true;
+  }
   function drawView() {
+    if (overlay()) return drawGlass();
+    clearGlass();
     const g = scene.g;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const back = g.createLinearGradient(0, 0, 0, h);
@@ -295,7 +404,7 @@ export function createFogSurface(canvas, options = {}) {
       };
       for (const m of gesture.marks) stampMark(m, clarity);
     }
-    maskDirty = false; lastMask = now; paintDirty = true;
+    maskDirty = false; lastMask = now; paintDirty = coverDirty = true;
   }
   // Halve the detail of stored gestures by joining neighbouring segments end to end.
   function compact() {
@@ -314,7 +423,7 @@ export function createFogSurface(canvas, options = {}) {
   function addMark(gesture, m) {
     gesture.marks.push(m);
     stampMark(m, null); // visible at once; no rebuild needed while drawing
-    paintDirty = true;
+    paintDirty = coverDirty = true;
     if (++markCount > settings.maxMarks) compact();
   }
 
@@ -370,11 +479,13 @@ export function createFogSurface(canvas, options = {}) {
     const mist = clamp01(settings.mist);
     g.globalAlpha = Math.min(1, mist * 2); g.drawImage(texture.c, 0, 0);
     if (mist > 0.5) { g.globalAlpha = mist * 2 - 1; g.drawImage(skin.c, 0, 0); }
-    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.95; // a trace of film remains
+    const glass = overlay();
+    g.globalCompositeOperation = 'destination-out'; g.globalAlpha = FILM;
     g.drawImage(mask.c, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
-    ctx.drawImage(scene.c, 0, 0, w, h);
+    if (glass) ctx.clearRect(0, 0, w, h); // transparent: the page shows through
+    else ctx.drawImage(scene.c, 0, 0, w, h);
     ctx.globalAlpha = Math.min(1, mist / 0.12); // the last thin film fades to truly clean glass
     ctx.drawImage(composite.c, 0, 0, w, h);
     ctx.globalAlpha = 1;
@@ -382,10 +493,12 @@ export function createFogSurface(canvas, options = {}) {
   }
   function step() {
     const now = settings.clock();
+    if (overlay() !== wasOverlay) { wasOverlay = overlay(); viewDirty = true; }
     if (viewDirty || isVideo()) drawView();
     const recovering = gestures.some(q => ageOf(q, now) > settings.hold);
     if (maskDirty || (recovering && now - lastMask >= MASK_INTERVAL)) rebuildMask(now);
     if (paintDirty) paint(); // a still window costs almost nothing
+    if (coverDirty && !coverBusy && now - lastCover >= MASK_INTERVAL && overlay() && cssMask && filter) updateCover(now);
   }
   function loop() {
     if (destroyed) return;
@@ -404,6 +517,7 @@ export function createFogSurface(canvas, options = {}) {
     veil.c.width = Math.ceil(w / VEIL_SCALE); veil.c.height = Math.ceil(h / VEIL_SCALE);
     for (const { c } of [bright, light]) { c.width = veil.c.width; c.height = veil.c.height; }
     halo.c.width = Math.max(2, Math.ceil(w / 40)); halo.c.height = Math.max(2, Math.ceil(h / 40));
+    cover.c.width = Math.ceil(w / MASK_SCALE); cover.c.height = Math.ceil(h / MASK_SCALE);
     endAll();
     drawTexture();
     viewDirty = maskDirty = true; // marks survive, e.g. when a phone's address bar collapses
@@ -419,7 +533,10 @@ export function createFogSurface(canvas, options = {}) {
 
   return {
     begin, move, end, endAll, step,
-    /** Image, video, canvas, or null. Pass it once loaded. Videos refresh every frame. */
+    /**
+     * Optional picture behind the glass: image, video or canvas. Pass it once loaded. Videos
+     * refresh every frame. null (the default) puts the fog over the live page instead.
+     */
     setView(source, { mirror: flip = false } = {}) { view = source; mirror = flip; viewDirty = true; },
     /** Call after drawing new content into a canvas used as the view. */
     refreshView() { viewDirty = true; },
@@ -436,10 +553,13 @@ export function createFogSurface(canvas, options = {}) {
     set(values) { Object.assign(settings, values); viewDirty = maskDirty = true; },
     /** Fog the whole window again at once. */
     reset() { endAll(); gestures = []; markCount = 0; maskDirty = true; },
-    get stats() { return { marks: markCount, gestures: gestures.length, active: active.size, width: w, height: h }; },
+    get stats() { return { marks: markCount, gestures: gestures.length, active: active.size, width: w, height: h, overlay: overlay() }; },
     destroy() {
       destroyed = true;
       cancelAnimationFrame(raf);
+      clearGlass();
+      panes?.forEach(el => el.remove());
+      paneUrls.forEach(url => url && URL.revokeObjectURL(url));
       observer.disconnect();
       removeEventListener('blur', endAll);
       document.removeEventListener('visibilitychange', onHidden);
@@ -450,16 +570,20 @@ export function createFogSurface(canvas, options = {}) {
 /**
  * Mouse, touch and pen input. choose(event) returns begin() options, e.g. { action: 'wipe' }.
  * It is asked again as the pointer moves, so a modifier key can switch action mid-drag.
+ *
+ * options.target (an element or window) listens there instead of on the canvas, for a canvas
+ * laid over a page with pointer-events: none. Listeners are passive and the page keeps every
+ * event: clicks, focus, text selection and scrolling work as before.
  */
-export function attachPointer(fog, canvas, choose = () => ({})) {
+export function attachPointer(fog, canvas, choose = () => ({}), { target = canvas } = {}) {
+  const own = target === canvas;
   const previousTouchAction = canvas.style.touchAction;
-  canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
+  if (own) canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
   const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const actions = new Map(), actionOf = options => options.action ?? 'write';
   const down = e => {
     if (e.button > 0) return;
-    e.preventDefault();
-    canvas.setPointerCapture(e.pointerId);
+    if (own) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
     const options = choose(e);
     actions.set(e.pointerId, actionOf(options));
     fog.begin(e.pointerId, ...at(e), options);
@@ -477,10 +601,16 @@ export function attachPointer(fog, canvas, choose = () => ({})) {
     for (const s of samples.length ? samples : [e]) fog.move(e.pointerId, ...at(s));
   };
   const up = e => { actions.delete(e.pointerId); fog.end(e.pointerId); };
-  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
-  for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+  const handlers = own
+    ? { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up }
+    : { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up };
+  const listen = own ? undefined : { passive: true };
+  for (const [type, fn] of Object.entries(handlers)) target.addEventListener(type, fn, listen);
+  // Without capture, a release outside the target would be missed.
+  if (!own && target !== globalThis) addEventListener('pointerup', up, { passive: true });
   return () => {
-    for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
+    for (const [type, fn] of Object.entries(handlers)) target.removeEventListener(type, fn, listen);
+    if (!own && target !== globalThis) removeEventListener('pointerup', up);
     canvas.style.touchAction = previousTouchAction;
   };
 }

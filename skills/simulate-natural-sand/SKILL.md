@@ -1,31 +1,37 @@
 ---
 name: simulate-natural-sand
-description: Create or refine interactive sand you can draw in, such as desert dunes, a wet beach, or a zen garden, with furrows, displaced rims, slumping edges, and movement-driven sound. Includes a tested WebGL module. Use for touch, mouse, or gesture drawing in sand. Not for sandstorms, falling-sand games, or 3D sand castles.
+description: Add a thin layer of interactive sand on top of an existing interface, such as desert dunes, a wet beach, or a zen garden, that a finger pushes aside to reveal the page underneath, with furrows, displaced rims, slumping edges, and movement-driven sound. Includes a tested WebGL module. Use for touch, mouse, or gesture drawing in sand over a web page or app. Not for sandstorms, falling-sand games, or 3D sand castles.
 ---
 
 # Simulate Natural Sand
 
-Translate a finger moving through loose grains into a changing surface. Establish the intended material first: dry loose sand, damp compact sand, and submerged sand need different responses. The documented prototype models dry sand artistically, not a validated granular solver.
+Translate a finger moving through loose grains into a changing surface laid over an interface the person already has. Where a stroke digs through the layer, the page shows through; shallow marks stay sand. Establish the intended material first: dry loose sand, damp compact sand, and submerged sand need different responses. The documented prototype models dry sand artistically, not a validated granular solver.
 
 ## Start here
 
-For a web page, start from [assets/sand-surface.js](assets/sand-surface.js), a dependency-free ES module with grains, dunes, furrows, rims, settling, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a complete page using it.
+For a web page, start from [assets/sand-surface.js](assets/sand-surface.js), a dependency-free ES module with grains, dunes, furrows, rims, settling, and sound already working. Copy it into the project and adapt it; [assets/demo.html](assets/demo.html) is a sample page with the sand on top.
+
+```html
+<canvas id="sand" style="position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10"></canvas>
+```
 
 ```js
 import { createSandSurface, createSandSound, attachPointer } from './sand-surface.js';
 
 const sound = createSandSound({ url: 'sounds/pour.mp3', from: 8, to: 15 }); // optional
 const sand = createSandSurface(canvas, { sound });   // CSS sets the canvas size
-attachPointer(sand, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }));
+attachPointer(sand, canvas, e => ({ radius: e.shiftKey ? 43 : 13 }), { target: window });
 ```
 
-1. Set the look with `moisture` and `relief` (below). `set()` changes them live and keeps the drawing.
-2. Touch screens have no Shift key, so offer a button for a palm-sized brush.
-3. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels sinks deeper, so a slightly shaky tracked hand still works.
-4. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy it next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
-5. Check a whole drawing, a long hold, and the surface after `reset()`.
+1. The canvas ignores the pointer, and `attachPointer` listens on `target` (any element or `window`) with passive listeners. It never captures the pointer or cancels the event, so buttons, links, and fields underneath keep working; a drag draws as it passes. Stop `pointerdown` from bubbling on controls that should not draw. Without `target` it listens on the canvas itself and captures the pointer, as before.
+2. `layer` (0 to 1, default 0.25) is how deep the sand lies before the page shows through. The default is thin: an ordinary drag opens a clear path with rims of sand either side. Higher values need deeper strokes or a hold; 1 never shows the page, for sand as a stand-alone surface.
+3. Set the look with `moisture` and `relief` (below). `set()` changes any of them live and keeps the drawing.
+4. Touch screens have no Shift key, so offer a button for a palm-sized brush. With passive listeners a touch drag can also scroll the page; set `touch-action: none` on the page area if it should not.
+5. For other input, call `begin`, `move`, and `end` with CSS pixels relative to the canvas. Holding within a few pixels sinks deeper, so a slightly shaky tracked hand still works.
+6. Sound is off unless you pass `sound`. Real CC0 recordings come in [assets/sounds](assets/sounds/CREDITS.md): copy it next to the page when the request asks for sound, or use other licensed takes. Use `onState` to show mute and retry.
+7. Check a whole drawing, a long hold, a click on a control under the sand, and the surface after `reset()`.
 
-In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, wind, or sand building up over time.
+In another renderer or an existing project, keep its structure and port the same parts. The module covers no hand tracking, wind, or sand building up over time: revealed areas stay open until `reset()`.
 
 ## Moisture and relief
 

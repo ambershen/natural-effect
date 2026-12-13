@@ -1,12 +1,16 @@
 // Interactive powder snow you can press and draw in, rendered with WebGL. No dependencies. MIT, from the
 // Natural Effects study.
 //
-//   const snow = createSnowSurface(canvas, { sound });  // canvas sized by CSS; sound is optional
-//   const detach = attachPointer(snow, canvas);         // mouse, touch, pen
-//   snow.set({ snowfall: 0.5 });                        // or snow.set(SNOW_LOOKS.snowyDay)
+// The snow is a layer over an interface the page already has. The canvas is transparent wherever a
+// stroke digs through the layer, so the page underneath shows there, sharp.
 //
-// Strokes leave a shallow trace and holding presses deeper. Snowfall slowly covers both. Positions and
-// radii are CSS pixels relative to the canvas. An artistic model, not a measured one.
+//   canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none }
+//   const snow = createSnowSurface(canvas, { sound });              // sound is optional
+//   attachPointer(snow, canvas, undefined, { target: window });     // clicks still reach the page
+//   snow.set({ snowfall: 0.5 });                                    // or snow.set(SNOW_LOOKS.snowyDay)
+//
+// Strokes dig a trace and holding presses deeper. Snowfall slowly covers both. Positions and radii are
+// CSS pixels relative to the canvas. An artistic model, not a measured one.
 
 // Points on the same material, not separate modes: blend between them freely.
 export const SNOW_LOOKS = {
@@ -19,6 +23,7 @@ export const SNOW_LOOKS = {
 const SNOW_DEFAULTS = {
   softness: 0.5,     // 0..1: 0 is packed and barely gives, 1 is deep loose powder
   snowfall: 0,       // 0..1: how many crystals fall, and how fast they cover marks
+  layer: 0.35,       // 0..1: how deep the snow is before the page shows through; 1 never shows it
   color: [251, 252, 254], // lit snow [r, g, b]; keep it near white, as blue reads as ice
   sun: [-0.55, -0.72, 0.65], // direction to the light: right, down, towards the viewer
   brush: 13,         // fingertip radius
@@ -136,13 +141,14 @@ const VERTEX = 'attribute vec2 position;varying vec2 uv;void main(){uv=position*
 const FRAGMENT = `
 precision highp float;
 varying vec2 uv;
-uniform sampler2D terrain;  // rg: height, b: how packed
+uniform sampler2D terrain;  // rg: height, b: how packed, a: how far dug below the surface
 uniform sampler2D crystals; // repeating tile of scattered crystals
 uniform vec2 grid;
 uniform vec2 size;
 uniform float share;        // part of the height map that is on screen
 uniform float tile;
 uniform float softness;
+uniform float layer;        // depth at which the page shows through
 uniform vec3 sun;
 uniform vec3 lit;
 // No sine here: sin()-based hashes turn into visible patterns on some phones.
@@ -182,7 +188,9 @@ void main(){
   // Packed snow stays white, with slight cool shading rather than blue ice.
   color=mix(color,color*vec3(.975,.983,.99),pressed*.45);
   color*=1.-.075*pow(length(screen-.5),2.);
-  gl_FragColor=vec4(color,1.);
+  // Dug through the layer: the page underneath shows. Premultiplied, so the rim fades cleanly.
+  float dug=texture2D(terrain,p).a*2.,opaque=1.-smoothstep(layer*.45,layer,dug);
+  gl_FragColor=vec4(color*opaque,opaque);
 }`;
 
 // Falling crystals: one quad each, cut from a strip of three drawings. The -1 keeps branches crisp.
@@ -242,7 +250,7 @@ function drawCrystals(random) {
 }
 
 function createRenderer(canvas, random) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) throw new Error('This snow surface needs WebGL.');
   const crystalImage = drawCrystals(random), flakeImage = drawFlakes();
   let surface, flying, triangle, quads, terrain, bytes = new Uint8Array(0);
@@ -271,7 +279,7 @@ function createRenderer(canvas, random) {
     return texture;
   }
   function setup() { // runs again if the browser drops and restores the graphics context
-    surface = link(VERTEX, FRAGMENT, ['terrain', 'crystals', 'grid', 'size', 'share', 'tile', 'softness', 'sun', 'lit']);
+    surface = link(VERTEX, FRAGMENT, ['terrain', 'crystals', 'grid', 'size', 'share', 'tile', 'softness', 'layer', 'sun', 'lit']);
     flying = link(FLAKE_VERTEX, FLAKE_FRAGMENT, ['flakes']);
     triangle = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, triangle);
@@ -319,7 +327,8 @@ function createRenderer(canvas, random) {
       if (bytes.length !== base.length * 4) bytes = new Uint8Array(base.length * 4);
       for (let i = 0; i < base.length; i++) {
         const value = Math.round(clamp(base[i] + pile[i], 0, 3.99) / 4 * 65025), k = i * 4;
-        bytes[k] = value / 255; bytes[k + 1] = value % 255; bytes[k + 2] = packed[i] * 255; bytes[k + 3] = 255;
+        bytes[k] = value / 255; bytes[k + 1] = value % 255; bytes[k + 2] = packed[i] * 255;
+        bytes[k + 3] = clamp(-pile[i] / 2) * 255; // depth dug, for the see-through layer
       }
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.useProgram(program);
@@ -335,6 +344,8 @@ function createRenderer(canvas, random) {
       gl.uniform2f(at.size, w, h);
       gl.uniform1f(at.share, share); gl.uniform1f(at.tile, TILE);
       gl.uniform1f(at.softness, settings.softness);
+      // layer 0..1 becomes a depth; 1 is bottomless, as in the original opaque study.
+      gl.uniform1f(at.layer, settings.layer >= 1 ? 1e6 : 0.08 / (1 - settings.layer));
       gl.uniform3fv(at.sun, settings.sun);
       gl.uniform3fv(at.lit, settings.color.map(v => v / 255));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -347,7 +358,7 @@ function createRenderer(canvas, random) {
 // --- Surface ---------------------------------------------------------------
 export function createSnowSurface(canvas, options = {}) {
   const settings = { ...SNOW_DEFAULTS, ...options };
-  settings.softness = clamp(settings.softness); settings.snowfall = clamp(settings.snowfall);
+  settings.softness = clamp(settings.softness); settings.snowfall = clamp(settings.snowfall); settings.layer = clamp(settings.layer);
   const random = randomFrom(settings.seed);
   const renderer = createRenderer(canvas, random), contacts = new Map(), flakes = [];
   let w = 0, h = 0, dpr = 0, fieldH = 0, scale = 1, field = null;
@@ -473,10 +484,10 @@ export function createSnowSurface(canvas, options = {}) {
   return {
     begin, move, end, endAll, step,
     get sound() { return settings.sound; },
-    /** Change any setting live, e.g. { softness, snowfall } from sliders. Prints are kept. */
+    /** Change any setting live, e.g. { softness, snowfall, layer } from sliders. Prints are kept. */
     set(values) {
       Object.assign(settings, values);
-      settings.softness = clamp(settings.softness); settings.snowfall = clamp(settings.snowfall);
+      settings.softness = clamp(settings.softness); settings.snowfall = clamp(settings.snowfall); settings.layer = clamp(settings.layer);
       dirty = true;
     },
     /** Fresh, untouched snow. */
@@ -501,31 +512,39 @@ export function createSnowSurface(canvas, options = {}) {
 }
 
 /**
- * Mouse, touch and pen input. choose(event) returns begin() options, e.g. { radius: 43 } for a palm.
- * It is asked again as the pointer moves, so the brush can change mid-drag.
+ * Mouse, touch and pen input. choose(event) returns begin() options, e.g. { radius: 43 } for a palm,
+ * or null to leave that press alone (over a control panel, say). It is asked again as the pointer
+ * moves, so the brush can change mid-drag.
+ *
+ * options.target: listen on this element or window instead of the canvas. Use it when the snow lies
+ * over an interface and the canvas has pointer-events: none. Listeners are then passive and never
+ * capture or prevent anything, so a click on a button underneath still reaches the button.
  */
-export function attachPointer(snow, canvas, choose = () => ({})) {
-  const previousTouchAction = canvas.style.touchAction;
-  canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
+export function attachPointer(snow, canvas, choose = () => ({}), { target = canvas } = {}) {
+  const own = target === canvas, previousTouchAction = canvas.style.touchAction;
+  if (own) canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
   const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  const how = e => ({ pressure: e.pointerType === 'pen' ? e.pressure : 0, ...choose(e) });
+  const how = e => { const chosen = choose(e); return chosen && { pressure: e.pointerType === 'pen' ? e.pressure : 0, ...chosen }; };
   const down = e => {
     if (e.button > 0) return;
-    e.preventDefault();
+    const options = how(e);
+    if (!options) return;
+    if (own) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
     snow.sound?.unlock(); // must run inside the gesture, before anything is awaited
-    canvas.setPointerCapture(e.pointerId);
-    snow.begin(e.pointerId, ...at(e), how(e));
+    snow.begin(e.pointerId, ...at(e), options);
   };
-  const move = e => snow.move(e.pointerId, ...at(e), how(e));
+  const move = e => { const options = how(e); if (options) snow.move(e.pointerId, ...at(e), options); };
   const up = e => {
     if (e.type === 'pointerup') snow.sound?.unlock(); // some phones only allow it on release
     snow.end(e.pointerId);
   };
-  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
-  for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+  const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up };
+  if (own) handlers.lostpointercapture = up;
+  const listen = own ? false : { passive: true };
+  for (const [type, fn] of Object.entries(handlers)) target.addEventListener(type, fn, listen);
   return () => {
-    for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
-    canvas.style.touchAction = previousTouchAction;
+    for (const [type, fn] of Object.entries(handlers)) target.removeEventListener(type, fn, listen);
+    if (own) canvas.style.touchAction = previousTouchAction;
   };
 }
 

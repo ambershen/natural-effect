@@ -1,11 +1,14 @@
-// Interactive sand you can draw in, rendered with WebGL. No dependencies. MIT, from the Natural Effects study.
+// A thin layer of sand on top of an existing interface, rendered with WebGL. No dependencies.
+// MIT, from the Natural Effects study.
 //
+//   // canvas: position fixed, inset 0, pointer-events none, above the page
 //   const sound = createSandSound({ url: 'sounds/pour.mp3', from: 8, to: 15 }); // optional, CC0 file in sounds/
 //   const sand = createSandSurface(canvas, { sound });  // canvas sized by CSS
-//   const detach = attachPointer(sand, canvas);         // mouse, touch, pen
+//   const detach = attachPointer(sand, canvas, undefined, { target: window }); // page stays clickable
 //   sand.set({ moisture: 0.8, relief: 0.1 });           // or sand.set(SAND_LOOKS.wetBeach)
 //
-// Strokes push sand aside into rims, which slump if too steep. Holding sinks deeper. Positions
+// Strokes push sand aside into rims, which slump if too steep. Where a stroke digs through the
+// layer the canvas is transparent and the page underneath shows. Holding sinks deeper. Positions
 // and radii are CSS pixels relative to the canvas. An artistic model, not a granular solver.
 
 // Points on the same material, not separate modes: blend between them freely.
@@ -23,6 +26,7 @@ const SAND_DEFAULTS = {
   relief: 0.5,       // 0..1 height of the dunes: 0 is level, 1 is dramatic
   color: [245, 205, 144], // sunlit sand [r, g, b]; shadows are derived from it
   sun: [-0.45, -0.75, 0.4], // direction to the light: right, down, towards the viewer
+  layer: 0.25,       // 0..1 how deep the sand lies before the page shows through; 1 never does
   brush: 13,         // fingertip radius
   sound: null,       // createSandSound(...) or any object with the same methods
   maxDpr: 1.5,
@@ -151,6 +155,7 @@ uniform vec2 grid;
 uniform vec2 size;
 uniform float share;       // part of the height map that is on screen
 uniform float moisture;
+uniform float layer;
 uniform vec3 sun;
 uniform vec3 lit;
 // No sine here: sin()-based hashes turn into visible patterns on some phones.
@@ -214,11 +219,16 @@ void main(){
 
   color+=(hash(floor(pixel*1.35))-.5)*.038+(noise(pixel*.77)-.5)*.012;
   color*=1.-.075*pow(length(screen-.5),2.);
-  gl_FragColor=vec4(color,1.);
+
+  // The layer is thin: where a stroke digs through it, the page underneath shows. Single grains
+  // straddle the edge, so the opening has a loose, granular border rather than a clean cut.
+  float thick=mix(.01,.35,layer*layer),dug=-pile+(mineral-.5)*thick*.35*body;
+  float cover=layer>=1.?1.:1.-smoothstep(thick*.35,thick,dug);
+  gl_FragColor=vec4(color*cover,cover); // premultiplied
 }`;
 
 function createRenderer(canvas) {
-  const gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
   if (!gl) throw new Error('This sand surface needs WebGL.');
   let at = {}, bytes = new Uint8Array(0);
   function compile(kind, source) {
@@ -243,7 +253,7 @@ function createRenderer(canvas) {
     for (const key of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, key, gl.LINEAR);
     for (const key of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, key, gl.CLAMP_TO_EDGE);
     at = {};
-    for (const name of ['grid', 'size', 'share', 'moisture', 'sun', 'lit']) at[name] = gl.getUniformLocation(program, name);
+    for (const name of ['grid', 'size', 'share', 'moisture', 'layer', 'sun', 'lit']) at[name] = gl.getUniformLocation(program, name);
   }
   setup();
   return {
@@ -264,6 +274,7 @@ function createRenderer(canvas) {
       gl.uniform2f(at.size, w, h);
       gl.uniform1f(at.share, share);
       gl.uniform1f(at.moisture, settings.moisture);
+      gl.uniform1f(at.layer, clamp(settings.layer));
       gl.uniform3fv(at.sun, settings.sun);
       gl.uniform3fv(at.lit, settings.color.map(v => v / 255));
       gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -397,28 +408,34 @@ export function createSandSurface(canvas, options = {}) {
 /**
  * Mouse, touch and pen input. choose(event) returns begin() options, e.g. { radius: 43 } for a palm.
  * It is asked again as the pointer moves, so the brush can change mid-drag.
+ * options.target: listen there instead (an element or window), for a canvas with pointer-events
+ * none over a page. Listeners are passive and nothing is captured, so clicks still reach the page.
  */
-export function attachPointer(sand, canvas, choose = () => ({})) {
+export function attachPointer(sand, canvas, choose = () => ({}), { target } = {}) {
+  const source = target || canvas, over = source !== canvas;
   const previousTouchAction = canvas.style.touchAction;
-  canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
+  if (!over) canvas.style.touchAction = 'none'; // otherwise a drag scrolls the page
   const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const how = e => ({ pressure: e.pointerType === 'pen' ? e.pressure : 0, ...choose(e) });
   const down = e => {
     if (e.button > 0) return;
-    e.preventDefault();
     sand.sound?.unlock(); // must run inside the gesture, before anything is awaited
-    canvas.setPointerCapture(e.pointerId);
+    if (!over) { e.preventDefault(); canvas.setPointerCapture(e.pointerId); }
     sand.begin(e.pointerId, ...at(e), how(e));
   };
-  const move = e => sand.move(e.pointerId, ...at(e), how(e));
+  const move = e => {
+    if (over && e.pointerType === 'mouse' && !e.buttons) return sand.end(e.pointerId); // released outside the window
+    sand.move(e.pointerId, ...at(e), how(e));
+  };
   const up = e => {
     if (e.type === 'pointerup') sand.sound?.unlock(); // some phones only allow it on release
     sand.end(e.pointerId);
   };
   const handlers = { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, lostpointercapture: up };
-  for (const [type, fn] of Object.entries(handlers)) canvas.addEventListener(type, fn);
+  const listen = over ? { passive: true } : undefined;
+  for (const [type, fn] of Object.entries(handlers)) source.addEventListener(type, fn, listen);
   return () => {
-    for (const [type, fn] of Object.entries(handlers)) canvas.removeEventListener(type, fn);
+    for (const [type, fn] of Object.entries(handlers)) source.removeEventListener(type, fn, listen);
     canvas.style.touchAction = previousTouchAction;
   };
 }

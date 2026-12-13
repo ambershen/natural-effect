@@ -12,6 +12,7 @@ Accepted source snapshot: October 10, 2026, commit `71a83b3` in the Natural Effe
 - Cloud texture is summed in floating point. Drawing 65 faint canvas gradients made the browser's dither add up to a visible woven grid, and painting them small then enlarging only turned it into wider bands.
 - The mask is rebuilt only while marks recover. Past 6,000 marks, neighbouring segments are merged instead of growing without limit.
 - Marks survive a resize, so a phone's address bar collapsing does not erase a drawing.
+- Without a view, the starter fogs the live page under it instead of a gradient: CSS `backdrop-filter` blurs the page, a half-size `mask-image` encoded from the clearing mask (at most every 50 ms) clips the blur; the canvas clears its own veil. The blur lives on two layers that swap, because changing the mask on a visible element with a backdrop filter made Chrome drop the whole blur for single frames during a drag; and pointer input can come from the page through `attachPointer(..., { target })`. The study had no such mode.
 
 Automated checks in desktop Chrome covered gaps, recovery, repeat wipes, independent contacts, history bounds, resize, mirror mapping, emulated touch, switching action mid-drag, mist and glow ranges, blur alignment, and a clean view at zero mist. Safari, physical phones, and live camera input have not been tested.
 
