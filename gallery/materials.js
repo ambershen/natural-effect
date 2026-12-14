@@ -22,7 +22,7 @@ const curl = t => {
 const wave = t => [-0.75 + t * 1.5, 0.24 * Math.sin(t * Math.PI * 2.6)];
 const slide = t => [-0.6 + t * 0.95, 0.3 - t * 0.5 + 0.06 * Math.sin(t * 5)];
 
-const palm = { label: 'Palm', begin: { radius: 43 } };
+const palm = { label: 'Palm', begin: { radius: 43 }, request: 'Make every touch the flat of a palm (radius 43) instead of a fingertip.' };
 
 export const MATERIALS = [
   {
@@ -53,7 +53,7 @@ export const MATERIALS = [
     id: 'fog', name: 'Fog', place: 'Salt Lake City, Utah', skill: 'simulate-natural-fog', hint: 'Write with a finger. The glass slowly fogs over again.',
     create: (canvas, options) => createFogSurface(canvas, options),
     view: look => look === 'daylight' ? mountains() : street(),
-    attach: attachFog, reset: 'Fog over', tool: { label: 'Wipe', begin: { action: 'wipe' } },
+    attach: attachFog, reset: 'Fog over', tool: { label: 'Wipe', begin: { action: 'wipe' }, request: "Make every touch a broad wipe of the hand (action: 'wipe') instead of a fingertip." },
     controls: [['mist', 'Mist', 'Thin', 'Thick'], ['glow', 'Glow', 'None', 'Bright']],
     looks: [
       ['cityGlow', 'City glow', FOG_LOOKS.cityGlow, 'fogged glass that lets bright colours glow through, and that I can write on'],
@@ -91,11 +91,14 @@ export const MATERIALS = [
   },
 ].map(m => ({ ...m, looks: m.looks.map(([id, name, values, request]) => ({ id, name, values, request })) }));
 
-/** The request to give a coding agent. Moved sliders are added as exact settings; sound is asked for when it is on. */
-export function requestFor(material, look, values, { sound = false } = {}) {
+/** The request to give a coding agent. Moved sliders are added as exact settings; the palm or wipe tool and sound are asked for when they are on. */
+export function requestFor(material, look, values, { sound = false, broad = false } = {}) {
   const changed = material.controls.filter(([key]) => Math.abs(values[key] - look.values[key]) > 0.005);
   const settings = changed.map(([key]) => `${key} to ${values[key].toFixed(2)}`).join(' and ');
+  const name = `${material.id.toUpperCase()}_LOOKS.${look.id}`;
+  const exact = material.controls.map(([key]) => `${key} ${look.values[key].toFixed(2)}`).join(', ');
   return `Use the ${material.skill} skill to add ${material.name.toLowerCase()} on top of my existing interface: ${look.request}. `
-    + (settings ? `Start from the ${look.id} look and set ${settings}.` : `Use the ${look.id} look.`)
+    + (settings ? `Start from ${name} (${exact}) and set ${settings}.` : `Use ${name} (${exact}).`)
+    + (broad && material.tool ? ' ' + material.tool.request : '')
     + (sound && material.sound ? ' Add the sound that comes with the skill.' : '');
 }

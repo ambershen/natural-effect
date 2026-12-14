@@ -5,9 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Natural Effects gallery</title>
-<meta name="description" content="Touch water, ice, fog, sand and snow, adjust how they behave, and copy the request that makes each one with a coding agent.">
+<meta name="description" content="An open framework for water, ice, fog, sand and snow you can touch.">
 <meta property="og:title" content="Natural Effects gallery">
-<meta property="og:description" content="Touch water, ice, fog, sand and snow, then copy the request that makes each one.">
+<meta property="og:description" content="An open framework for water, ice, fog, sand and snow you can touch.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://naturaleffects.vercel.app/media/social.jpg?v=2">
 <meta name="twitter:card" content="summary_large_image">
@@ -117,7 +117,7 @@
     soundOn = !soundOn;
     if (soundOn) startSound(); else stopSound();
     showSound();
-    $('request').textContent = requestFor(material, look, values, { sound: soundOn });
+    $('request').textContent = requestFor(material, look, values, { sound: soundOn, broad });
   };
 
   function button(text, pressed, onclick) {
@@ -189,16 +189,16 @@
       input.oninput = () => {
         values[key] = input.valueAsNumber; output.textContent = values[key].toFixed(2);
         surface.set({ [key]: values[key] });
-        $('request').textContent = requestFor(material, look, values, { sound: soundOn });
+        $('request').textContent = requestFor(material, look, values, { sound: soundOn, broad });
       };
       label.append(b, output, input, from, to);
       return label;
     }));
     const tools = [button(material.reset, null, () => { stopDemo(); surface.reset(); })];
-    if (material.tool) tools.unshift(button(material.tool.label, broad, e => { broad = !broad; e.currentTarget.setAttribute('aria-pressed', broad); }));
+    if (material.tool) tools.unshift(button(material.tool.label, broad, e => { broad = !broad; e.currentTarget.setAttribute('aria-pressed', broad); $('request').textContent = requestFor(material, look, values, { sound: soundOn, broad }); }));
     $('tools').replaceChildren(...tools);
     showSound();
-    $('request').textContent = requestFor(material, look, values, { sound: soundOn });
+    $('request').textContent = requestFor(material, look, values, { sound: soundOn, broad });
   }
 
   for (const b of document.querySelectorAll('[data-copy]')) {
