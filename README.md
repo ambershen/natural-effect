@@ -8,6 +8,12 @@ Skills that teach a coding agent to build water, ice, fog, sand and snow you can
 
 ## Install
 
+Run the skills CLI, then select your skills and coding agents.
+
+```sh
+npx skills add ambershen/natural-effect
+```
+
 **Claude Code** 2.1.275 or later: run
 
 ```text
